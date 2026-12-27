@@ -530,6 +530,11 @@ ok "$out" 'session 7 | profile LOCAL | model qwen3-8b | workspace /tmp/ws  (type
 out=$(SID=7 PROFILE=LOCAL MODEL=qwen3-8b THINKING=high WORKSPACE=/tmp/ws BANNER=0 ui_banner 2>&1)
 ok "$out" 'session 7 | profile LOCAL | model qwen3-8b | thinking high | workspace /tmp/ws  (type /help)' \
   'banner: shows thinking level in status line when set'
+out=$(SID=7 PROFILE=LOCAL MODEL=qwen3-8b WORKSPACE=/tmp/ws ui_prompt_status 2>&1)
+ok "$out" '' 'prompt-status: silent when non-tty'
+out=$(SID=7 PROFILE=OPENROUTER MODEL=qwen/qwen3-8b THINKING=low WORKSPACE=/tmp/ws PROMPT_STATUS=1 ui_prompt_status 2>&1)
+ok "$out" 'session 7 | profile OPENROUTER | model qwen/qwen3-8b | thinking low | workspace /tmp/ws  (type /help)' \
+  'prompt-status: renders current profile/model/thinking when enabled'
 
 # thinking levels: canon, wire formats, set/show
 ok "$(thinking_canon med)" 'medium' 'thinking: canon med -> medium'

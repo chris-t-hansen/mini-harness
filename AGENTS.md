@@ -93,7 +93,7 @@ mini-harness/
   lib/skills.sh      # skills index, render, use_skill tool
   lib/db.sh          # schema init, prepared insert helpers, trimmer
   lib/prompt.sh      # system prompt assembly (incl. skills index), context rebuild
-  lib/ui.sh          # UI_MODE detection, geometry, tty checks, ui_banner()
+  lib/ui.sh          # UI_MODE detection, geometry, tty checks, ui_banner(), ui_prompt_status()
   lib/widgets.sh     # step 11 split of ui.sh; the seven dialog widgets
   lib/repl_cmds.sh   # added at step 10; REPL commands moved off the entry point
   lib/spinner.sh     # curl spinner + background curl capture (tty-only)
@@ -769,22 +769,30 @@ hint.
 sends `"none"`; `/thinking default` omits the key; all four `THINKING_FORMAT`
 variants produce exact JSON; `thinking_change` events are recorded.
 
-### 18c. Startup ANSI Shadow title banner (`ui_banner` in `lib/ui.sh`)
+### 18c. Startup ANSI Shadow title banner & per-prompt status line (`lib/ui.sh`)
 
-- Called at the start of `repl()` in `mini-harness`.
-- Controlled by `BANNER=auto|1|0` (default `auto`: shown only when stderr is a
-  tty and `TERM != dumb`; `1` forces on; `0` disables).
+- Called at the start of `repl()` (`ui_banner`) and before each interactive
+  `> ` prompt (`ui_prompt_status`) in `mini-harness`.
+- Controlled by `BANNER=auto|1|0` and `PROMPT_STATUS=auto|1|0` (both default
+  to `auto`: active only on interactive ttys with `TERM != dumb`; `1` forces
+  on; `0` disables).
 - Renders a two-line centered ANSI Shadow block title (`MINI` over `HARNESS`)
-  in bold green (`\033[1;32m`, omitted when `NO_COLOR` is set or non-tty),
-  followed by the standard status line:
-  `session <id> | profile <profile> | model <model> [| thinking <level>] | workspace <ws>  (type /help)`.
+  in bold green (`\033[1;32m`, omitted when `NO_COLOR` is set or non-tty).
+- `ui_status_line` formats the status line (`session <id> | profile <profile> |
+  model <model> [| thinking <level>] | workspace <ws>  (type /help)`). On an
+  interactive tty, `ui_prompt_status` prints it dimmed (`\033[2m`) right above
+  every `> ` prompt so mid-session `/profile`, `/thinking`, `/new`, and
+  `/resume` changes stay visible with zero cursor-movement tricks (skipped in
+  pipes; `ui_banner` prints it once when non-tty so startup never duplicates
+  it).
 - Falls back to the status line alone on narrow terminals (`< 60` columns) or
   non-tty stderr.
 
 **DoD:** `BANNER=0` and non-tty `BANNER=auto` print only the single-line status
 header; `BANNER=1 COLUMNS=80` renders both block-letter lines + status line;
 `COLUMNS=50` falls back to the single-line header; setting `THINKING=high`
-appends `| thinking high`.
+appends `| thinking high`; `ui_prompt_status` is silent on non-tty stdin/stderr
+and prints the live profile/model/thinking status line when `PROMPT_STATUS=1`.
 
 ### 18d. REPL error recovery, curl-failure auditing, and small-model/streaming polish
 

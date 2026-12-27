@@ -65,7 +65,30 @@ ui_geom() { # prints "ROWS COLS" from the controlling terminal
   _ui_clamp "$rows" "$cols"
 }
 
-ui_banner() { # startup title + status line for the interactive REPL (stderr)
+ui_status_line() { # single source of truth for the REPL status line
+  local t_seg=''
+  if [[ -n ${THINKING:-} ]]; then t_seg=" | thinking $THINKING"; fi
+  printf 'session %s | profile %s | model %s%s | workspace %s  (type /help)' \
+    "$SID" "$PROFILE" "$MODEL" "$t_seg" "$WORKSPACE"
+}
+
+ui_prompt_status() { # per-prompt dim status line above '> ' (interactive tty only)
+  local show=0
+  if [[ ${PROMPT_STATUS:-auto} == 1 ]]; then
+    show=1
+  elif [[ ${PROMPT_STATUS:-auto} == auto && -t 0 && -t 2 && ${TERM:-dumb} != dumb ]]; then
+    show=1
+  fi
+  (( show )) || return 0
+  local c_dim='' c_reset=''
+  if [[ -t 2 && ${TERM:-dumb} != dumb && -z ${NO_COLOR:-} ]]; then
+    c_dim=$'\033[2m'
+    c_reset=$'\033[0m'
+  fi
+  printf '%s%s%s\n' "$c_dim" "$(ui_status_line)" "$c_reset" >&2
+}
+
+ui_banner() { # startup title for the interactive REPL (stderr)
   local mode=${BANNER:-auto} show=1
   case $mode in
     0|never|off) show=0 ;;
@@ -115,10 +138,11 @@ ui_banner() { # startup title + status line for the interactive REPL (stderr)
     fi
   fi
 
-  local t_seg=''
-  if [[ -n ${THINKING:-} ]]; then t_seg=" | thinking $THINKING"; fi
-  printf 'session %s | profile %s | model %s%s | workspace %s  (type /help)\n' \
-    "$SID" "$PROFILE" "$MODEL" "$t_seg" "$WORKSPACE" >&2
+  # on an interactive tty, ui_prompt_status prints the status line right
+  # above '> ' on every turn; only emit it here when piped / non-tty
+  if [[ ! -t 0 || ! -t 2 || ${TERM:-dumb} == dumb ]]; then
+    printf '%s\n' "$(ui_status_line)" >&2
+  fi
 }
 # The widget functions (ui_confirm ... ui_editbox) live in
 # lib/widgets.sh, sourced right after this file.

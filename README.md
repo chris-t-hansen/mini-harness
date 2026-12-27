@@ -58,6 +58,9 @@ plumbing. This project makes the plumbing the point:
   (default-No, ESC shows the prospective diff), profile/session menus,
   `/prompt` persona editing, hidden `/key` entry, and a `/transcript`
   tailbox; plain fallbacks everywhere, chat surface stays plain ANSI
+- Interactive REPL startup banner (`BANNER=auto|1|0`) and per-prompt dimmed
+  status line above `> ` (`PROMPT_STATUS=auto|1|0`), updating live as you
+  switch profiles, models, thinking levels, or sessions
 - Context trimming driven by per-profile context limits
 
 ## Requirements
