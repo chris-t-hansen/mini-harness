@@ -41,7 +41,7 @@ sse_chat() { # $@ = shared curl args from api_chat, ending in the URL.
           content+=$piece
           if (( show )); then printf '%s' "$piece"; fi
         fi
-        piece=$(jq -j '.choices[0].delta.reasoning_content // empty' <<<"$d" 2>/dev/null; printf x)
+        piece=$(jq -j '.choices[0].delta.reasoning_content // .choices[0].delta.reasoning // empty' <<<"$d" 2>/dev/null; printf x)
         piece=${piece%x}
         if [[ -n $piece ]]; then
           reason+=$piece
@@ -82,13 +82,15 @@ sse_chat() { # $@ = shared curl args from api_chat, ending in the URL.
   fi
 
   # reconstruct the non-streaming response shape: one message, one usage.
-  # ($r | select(. != "")) makes jq OMIT the key when the trace is empty.
+  # Merge reasoning_content conditionally: using ($r | select(. != ""))
+  # inside an object literal emits jq `empty`, which drops the whole
+  # message and collapses choices to [] whenever reasoning is absent.
   RESP_JSON=$(jq -nc --arg c "$content" --arg r "$reason" \
                       --argjson u "${usage:-null}" \
     '{id: "stream", object: "chat.completion",
       choices: [{index: 0,
-                 message: {role: "assistant", content: $c,
-                           reasoning_content: ($r | select(. != ""))},
+                 message: ({role: "assistant", content: $c}
+                           + (if $r != "" then {reasoning_content: $r} else {} end)),
                  finish_reason: "stop"}],
       usage: $u}')
   return 0

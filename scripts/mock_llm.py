@@ -84,8 +84,9 @@ def make_handler(model: str):
             self.end_headers()
             for i, part in enumerate(parts):
                 delta = {"role": "assistant", "content": part}
-                if i == 0:
-                    delta["reasoning_content"] = \
+                if i == 0 and "NOREASON:" not in content:
+                    rkey = "reasoning" if "REASON_ALT:" in content else "reasoning_content"
+                    delta[rkey] = \
                         "(mock thinking) considering the request briefly."
                 chunk = {"id": "mock-stream", "object": "chat.completion.chunk",
                          "model": model_id,

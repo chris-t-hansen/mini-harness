@@ -350,6 +350,16 @@ s=$(sid)
 ok "$(sqlite3 "$DB" "SELECT group_concat(role) FROM messages WHERE session_id=$s ORDER BY id;")" \
    'user,assistant' 'S17 repl-recover: no orphaned user row left from failed turn'
 
+# --- S18: SSE streaming without reasoning & with Ollama-style delta.reasoning
+STREAM_MOCKA=1 run "NOREASON: plain stream"
+ok "$RUN_RC" 0 'S18 stream-noreason: exit 0 (choices does not collapse to [])'
+contains "$LAST_OUT" 'NOREASON: plain stream' 'S18 stream-noreason: reply assembled'
+STREAM_MOCKA=1 run "REASON_ALT: ollama-style"
+ok "$RUN_RC" 0 'S18 stream-reason-alt: exit 0'
+s=$(sid)
+contains "$(sqlite3 "$DB" "SELECT thinking FROM messages WHERE session_id=$s AND role='assistant';")" \
+   'considering the request' 'S18 stream-reason-alt: delta.reasoning captured'
+
 # --- wrap up ----------------------------------------------------------------
 kill "$MOCK_PID" 2>/dev/null || true
 rm -rf "$TMP"
