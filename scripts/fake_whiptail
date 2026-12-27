@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# fake_whiptail — a contract-faithful whiptail double for offline tests.
+#
+# whiptail's fd contract (mirrored exactly, because the whole point is
+# exercising the fd dance in lib/ui.sh):
+#   - the box is drawn on stdout
+#   - the user's answer (menu tag, inputbox text, ...) on stderr
+#   - rc 0 = OK, 1 = Cancel, 255 = ESC
+# Symlink it onto PATH as `whiptail` and force UI_MODE=whiptail:
+#   mkdir -p bin && ln -s "$PWD/scripts/fake_whiptail" bin/whiptail
+#   PATH="$PWD/bin:$PATH" UI_MODE=whiptail ./harness ...
+#
+# Scripted behavior (env):
+#   FAKE_WHIPTAIL_SCRIPT  comma list of outcomes, one consumed per call:
+#                         ok | cancel | esc. Absent = ok forever; when
+#                         the list runs out, the LAST entry repeats
+#                         ("cancel" means "cancel every dialog from now
+#                         on", "esc,ok" means "escape once, then allow").
+#   FAKE_WHIPTAIL_ANSWER  the answer string for answer widgets (menu
+#                         tag / inputbox text / edited content). For
+#                         --menu the default is the first tag; for
+#                         --editbox the default is the file unchanged.
+#   FAKE_WHIPTAIL_STATE   per-scenario counter file (default:
+#                         /tmp/fake_whiptail.count) — rm it between
+#                         scenarios or reuse the same script forever.
+#   FAKE_WHIPTAIL_LOG     if set, every call appends its full argument
+#                         list, one line per call — assert on it to
+#                         prove --defaultno/--textbox were really used.
+set -u
+
+STATE=${FAKE_WHIPTAIL_STATE:-${TMPDIR:-/tmp}/fake_whiptail.count}
+
+# --- which call is this? ---------------------------------------------------
+n=0
+if [[ -f $STATE ]]; then
+  n=$(head -n 1 -- "$STATE" 2>/dev/null || printf 0)
+fi
+[[ $n =~ ^[0-9]+$ ]] || n=0
+printf '%s\n' $(( n + 1 )) > "$STATE" 2>/dev/null || true
+
+outcome=ok
+if [[ -n ${FAKE_WHIPTAIL_SCRIPT:-} ]]; then
+  IFS=',' read -r -a toks <<< "$FAKE_WHIPTAIL_SCRIPT"
+  idx=$n
+  (( idx >= ${#toks[@]} )) && idx=$(( ${#toks[@]} - 1 ))
+  outcome=${toks[$idx]}
+fi
+
+# --- parse the invocation ---------------------------------------------------
+widget='' text='' file='' title=''
+dims=''                 # "H W" (or "H W LISTH" for menus) for the log
+menu_tags=()
+
+logline="whiptail"
+while (( $# )); do
+  case $1 in
+    --title)   title=$2; shift 2; logline+=" --title $title" ;;
+    --defaultno|--scrolltext|--clear|--separate-output|--nocancel|--yes)
+               logline+=" $1"; shift ;;
+    --yesno|--msgbox|--inputbox|--passwordbox)
+               widget=$1; text=$2; dims="$3 $4"; shift 4
+               logline+=" $widget [$text] $dims" ;;
+    --textbox|--editbox|--tailbox)
+               widget=$1; file=$2; dims="$3 $4"; shift 4
+               logline+=" $widget [$file] $dims" ;;
+    --menu)
+               widget=$1; text=$2; dims="$3 $4 $5"; shift 5
+               logline+=" $widget [$text] $dims"
+               # remaining args are tag/desc pairs
+               while (( $# )); do
+                 menu_tags+=("$1"); shift 2 || break
+               done
+               ;;
+    *)         logline+=" $1"; shift ;;   # unknown flag: ignore, keep going
+  esac
+done
+
+if [[ -n ${FAKE_WHIPTAIL_LOG:-} ]]; then
+  printf '%s\n' "$logline" >> "$FAKE_WHIPTAIL_LOG"
+fi
+
+# --- act: box on stdout, answer on stderr, rc 0/1/255 -----------------------
+# box drawing -> stdout (the ui layer redirects it to the terminal)
+printf '[fake-whiptail] %s%s%s [%s]\n' \
+  "${widget:-?}" "${title:+ title=$title}" \
+  "${text:+ text=$text}" "$outcome"
+
+case $outcome in
+  cancel) exit 1 ;;
+  esc)    exit 255 ;;
+  ok)     : ;;
+  *)      printf 'fake_whiptail: unknown outcome %q\n' "$outcome" >&2; exit 2 ;;
+esac
+
+case $widget in
+  --menu)
+    if [[ -n ${FAKE_WHIPTAIL_ANSWER:-} ]]; then
+      printf '%s' "$FAKE_WHIPTAIL_ANSWER" >&2
+    elif (( ${#menu_tags[@]} )); then
+      printf '%s' "${menu_tags[0]}" >&2
+    fi
+    ;;
+  --inputbox|--passwordbox)
+    [[ -n ${FAKE_WHIPTAIL_ANSWER:-} ]] && printf '%s' "$FAKE_WHIPTAIL_ANSWER" >&2
+    ;;
+  --editbox)
+    # edited content: the explicit answer, or the file unchanged
+    if [[ -n ${FAKE_WHIPTAIL_ANSWER:-} ]]; then
+      printf '%s' "$FAKE_WHIPTAIL_ANSWER" >&2
+    elif [[ -n $file && -f $file ]]; then
+      cat -- "$file" >&2
+    fi
+    ;;
+  *)  # yesno/msgbox/textbox/tailbox: no answer on any fd
+    : ;;
+esac
+exit 0

@@ -1,0 +1,345 @@
+#!/usr/bin/env bash
+# harness — a minimal AI coding agent in pure bash
+#
+# Build plan: AGENTS.md. Implements steps 0-10: layout, transport,
+# sessions, profiles, mid-session switching, sampling knobs, model
+# discovery, the tool loop (bash_exec + file tools with approval gate),
+# skills in both forms (REPL /use and model-invoked use_skill), reasoning
+# capture, per-session transcript logs, the token cost report, 429/5xx
+# backoff retries, --diff mode, the curl spinner, SSE streaming
+# (STREAM=1 per profile), and the whiptail modal layer (UI_MODE, /prompt,
+# /key, /transcript).
+#
+# Dependencies: bash 4.4+, curl, jq, sqlite3.
+set -euo pipefail
+IFS=$'\n\t'
+
+ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+
+# --- tiny helpers (defined here, available to every sourced lib) ---------
+die() { printf 'harness: %s\n' "$*" >&2; exit 1; }
+log() { printf '[harness] %s\n' "$*" >&2; }
+
+# shellcheck source=lib/config.sh
+source "$ROOT/lib/config.sh"
+source "$ROOT/lib/tuning.sh"
+source "$ROOT/lib/db.sh"
+source "$ROOT/lib/spinner.sh"
+source "$ROOT/lib/stream.sh"
+source "$ROOT/lib/ui.sh"
+source "$ROOT/lib/widgets.sh"
+source "$ROOT/lib/transport.sh"
+source "$ROOT/lib/prompt.sh"
+source "$ROOT/lib/skills.sh"
+source "$ROOT/lib/tools.sh"
+source "$ROOT/lib/files.sh"
+source "$ROOT/lib/edit.sh"
+source "$ROOT/lib/repl_cmds.sh"
+
+usage() {
+  cat <<'EOF'
+harness — a minimal AI coding agent in bash
+
+Usage:
+  harness [flags] ["one-shot prompt"]     starts the REPL if no prompt is given
+
+Flags:
+  --new                 force a new session
+  --resume [ID]         resume a session (interactive picker if no ID)
+  --model PROFILE       start on PROFILE (case-insensitive, e.g. --model openrouter)
+  --sampling KEY=VALUE  set a sampling knob, repeatable
+                        (temp top_p top_k top_a min_p freq_penalty
+                        rep_penalty pres_penalty max_tokens; e.g. --sampling temp=0.7)
+  --models [SUBSTRING]  list the provider's models (favorites first) and exit
+  --replay ID           print the transcript of session ID and exit
+  --cost [ID]           token usage report (one session, or all)
+  --yolo                auto-approve every tool call (skip the approval
+                        gate; hard refusals like the path jail still apply)
+  --diff                after write_file/edit_file, show and log a
+                        diff -u (also settable as DIFF=1)
+  --help                this help
+
+REPL commands:
+  /help /exit /new /resume [id]
+  /model [profile [model-id]]   switch provider, optionally to a specific model
+  /models [substring]           browse the provider's catalog (favorites first)
+  /fav <model-id> /unfav <model-id>
+  /sampling [key value]         show or set knobs (value "off" unsets)
+  /skills /use <skill>
+  /cost [all]           token usage for this session (or every session)
+  /prompt               edit the system prompt persona (saved to
+                        SYSTEM_PROMPT_FILE; skills+tool protocol stay dynamic)
+  /key                  enter the current profile's API key (hidden input;
+                        optionally saved to .env)
+  /transcript           view this session's transcript (dialog tailbox when
+                        UI is on, plain tail otherwise)
+
+Environment:
+  ENV_FILE=/path/to/.env   (default: <repo>/.env)
+  FAVORITES_FILE=...       (default: <repo>/favorites.txt, gitignored)
+  TRANSCRIPT_DIR=...       (default: <repo>/sessions, gitignored;
+                           plain-text transcript.log per session)
+  SYSTEM_PROMPT_FILE=...   (default: <repo>/system_prompt.txt, gitignored;
+                           written by /prompt, overrides the built-in persona)
+  UI_MODE=auto|plain|whiptail
+                           dialogs for approvals/pickers/edits: auto = a
+                           tty + whiptail installed; plain = never; whiptail
+                           = always (test seam for scripts/fake_whiptail)
+  STREAM_<P>=1             per-profile SSE streaming (live deltas on a tty)
+  MAX_API_RETRIES=3        retry budget for 429/5xx (Retry-After honored;
+                           BACKOFF_BASE_MS/BACKOFF_MAX_MS shape the curve)
+  SPINNER=1                curl progress spinner on a tty (0 disables)
+  Variables already set in the process environment override .env values.
+EOF
+}
+
+# --- one turn: log user row -> rebuild context -> call API -> log reply ---
+# If the reply contains a ```tool block, execute it, append the result as a
+# user row, and call the API again — until a tool-free reply or the round
+# limit. Every iteration rebuilds the payload from SQLite: the loop is just
+# run_turn applied to its own output.
+run_turn() { # $1 = user text
+  local content=$1 ctx payload reply thinking call mid result rounds=0 nblocks
+  msg_add "$SID" user "$content" '' '' >/dev/null
+  transcript_append "$SID" user "$content" '' ''
+
+  while :; do
+    ctx=$(build_context_json "$SID")          # rebuilt from SQLite every turn:
+    payload=$(messages_payload "$ctx")        #   this is what makes switching,
+    api_chat "$payload"                       #   resume and trimming one mechanism.
+
+    reply=$(jq -r '.choices[0].message.content // "(empty response)"' <<<"$RESP_JSON")
+    # reasoning traces: normalized in ONE place (lib/transport.sh),
+    # stored in the messages row, never sent back to any provider
+    thinking=$(extract_thinking "$RESP_JSON" "$reply")
+
+    # separate lines, NOT `local mid=$(...)`: that hides the exit code
+    mid=$(msg_add "$SID" assistant "$reply" "$MODEL" "$thinking")
+    log_api_call "$SID" "$REQ_JSON" "$RESP_JSON"
+    transcript_append "$SID" assistant "$reply" "$MODEL" "$thinking"
+
+    # streaming already printed the reply (and thinking) live on the
+    # tty — reprinting them would show every token twice
+    if [[ ${STREAM_SHOWN:-0} != 1 ]]; then
+      if [[ -n $thinking ]]; then
+        if [[ -t 1 ]]; then printf '\033[2m%s\033[0m\n' "$thinking"
+        else printf '[thinking] %s\n' "$thinking"; fi
+      fi
+      printf '%s\n' "$reply"
+    fi
+
+    nblocks=$(count_tool_blocks "$reply")
+    if (( nblocks == 0 )); then break; fi
+
+    call=$(parse_tool_call "$reply")
+    if [[ -z $call ]]; then
+      result='[tool error] empty or unparsable ```tool block'
+    else
+      result=$(dispatch_tool "$call" "$mid")
+      if (( nblocks > 1 )); then
+        result=$'[note: one tool call per turn - only the first block was executed]\n'"$result"
+      fi
+    fi
+    msg_add "$SID" user "$result" '' '' >/dev/null
+    transcript_append "$SID" tool-result "$result" '' ''
+    printf '%s\n' "$result"
+
+    rounds=$(( rounds + 1 ))
+    if (( rounds > MAX_TOOL_ROUNDS )); then
+      log "tool-round limit ($MAX_TOOL_ROUNDS) hit; ending this turn"
+      break
+    fi
+  done
+}
+
+# --- REPL ---------------------------------------------------------------
+SKILL_PENDING=''
+
+repl() {
+  printf 'session %s | profile %s | model %s | workspace %s  (type /help)\n' \
+    "$SID" "$PROFILE" "$MODEL" "$WORKSPACE" >&2
+  local line skill_text content sname id
+  while :; do
+    if [[ -t 0 ]]; then
+      IFS= read -r -e -p '> ' line || break
+    else
+      IFS= read -r line || break
+    fi
+    [[ -z $line ]] && continue
+    case $line in
+      /exit|/quit)  break ;;
+      /help)        usage ;;
+      /new)         session_new 'untitled'; log "new session $SID" ;;
+      /resume)
+        if id=$(prompt_pick_session); then session_load "$id"; else session_new 'untitled'; fi ;;
+      /model)
+        pick_profile || true ;;
+      /model\ *)
+        # "/model <profile>" switches profiles; "/model <profile> <model-id>"
+        # also overrides the model for this session (handy with /favorites).
+        # NOTE: IFS=' ' as a *prefix* to read only. A `local IFS=' '` here
+        # would leak into every helper called below and break unquoted
+        # $() word-splitting (newlines stop being separators).
+        local rest_m parts_m
+        rest_m=${line#/model }
+        IFS=' ' read -r -a parts_m <<<"$rest_m"
+        case ${#parts_m[@]} in
+          1) switch_profile "${parts_m[0]}" || true ;;
+          2) if switch_profile "${parts_m[0]}"; then model_set "${parts_m[1]}"; fi ;;
+          *) log 'usage: /model [profile [model-id]]' ;;
+        esac ;;
+      /models)
+        models_browse '' || true ;;
+      /models\ *)
+        models_browse "${line#/models }" || true ;;
+      /fav\ *)
+        fav_add "${line#/fav }" ;;
+      /unfav\ *)
+        fav_remove "${line#/unfav }" ;;
+      /sampling)
+        sampling_show ;;
+      /sampling\ *)
+        # "/sampling temp 0.7" sets; "/sampling temp off" unsets
+        local rest_s sk sv canon
+        rest_s=${line#/sampling }
+        sk=${rest_s%% *}; sv=${rest_s#* }
+        if [[ $sk == "$rest_s" ]]; then
+          log 'usage: /sampling <key> <number|off>'
+        elif canon=$(sampling_canon "$sk"); then
+          sampling_set "$canon" "$sv" || true
+        else
+          log "unknown sampling key: $sk (keys: temp top_p top_k top_a min_p freq_penalty rep_penalty pres_penalty max_tokens)"
+        fi ;;
+      /cost)
+        cost_report "$SID" ;;
+      /cost\ all)
+        cost_report '' ;;
+      /skills)
+        local idx; idx=$(skills_index)
+        if [[ -n $idx ]]; then printf '%s\n' "$idx"; else log 'no skills found in skills/'; fi ;;
+  /prompt)  edit_system_prompt ;;
+      /key)     set_api_key ;;
+      /transcript) show_transcript ;;
+      /use\ *)
+        sname=${line#/use }
+        if skill_text=$(skills_render "$sname"); then
+          SKILL_PENDING=$'[skill: '"$sname"$']\n'"$skill_text"
+          log "skill '$sname' queued - it will be attached to your next message"
+        else
+          log "unknown skill: $sname (/skills lists them)"
+        fi ;;
+      /*) log "unknown command: $line (try /help)" ;;
+      *)
+        content=$line
+        if [[ -n $SKILL_PENDING ]]; then
+          content="$SKILL_PENDING"$'\n\n'"$line"
+          SKILL_PENDING=''
+        fi
+        run_turn "$content" ;;
+    esac
+  done
+}
+
+# --- entry point --------------------------------------------------------
+main() {
+  local want_replay=0 want_resume=0 want_models=0 want_cost=0 replay_id=0 resume_id=0 cost_id=0 profile_arg=''
+  local -a words=() sampling_args=()
+  while (( $# )); do
+    case $1 in
+      -h|--help) usage; exit 0 ;;
+      --new)     : ;; # one-shot/REPL already start fresh unless --resume
+      --yolo)    YOLO=1 ;;
+      --diff)    DIFF=1 ;;
+      --model)
+        [[ -n ${2:-} ]] || die '--model needs a profile name'
+        profile_arg=${2^^}; shift ;;
+      --sampling)
+        [[ ${2:-} == *=* ]] || die '--sampling needs KEY=VALUE (e.g. --sampling temp=0.7)'
+        sampling_args+=("$2"); shift ;;
+      --models)
+        want_models=1 ;;
+      --cost)
+        want_cost=1
+        if [[ ${2:-} =~ ^[0-9]+$ ]]; then cost_id=$2; shift; fi ;;
+      --replay)
+        [[ ${2:-} =~ ^[0-9]+$ ]] || die '--replay needs a numeric session id'
+        want_replay=1; replay_id=$2; shift ;;
+      --resume)
+        want_resume=1
+        if [[ ${2:-} =~ ^[0-9]+$ ]]; then resume_id=$2; shift; fi ;;
+      --) shift; words+=("$@"); break ;;
+      -*) die "unknown flag: $1 (try --help)" ;;
+      *)  words+=("$1") ;;
+    esac
+    shift
+  done
+
+  load_env "${ENV_FILE:-$ROOT/.env}"
+  DB=${DB:-$ROOT/harness.db}
+  # after load_env so a .env value (or process env) wins over the default
+  SYSTEM_PROMPT_FILE=${SYSTEM_PROMPT_FILE:-$ROOT/system_prompt.txt}
+  if [[ -z ${WORKSPACE:-} ]]; then WORKSPACE=.; fi
+  [[ $WORKSPACE == /* ]] || WORKSPACE=$(realpath -m -- "$PWD/$WORKSPACE")
+
+  # --replay/--cost are pure local-DB reports: no provider profile needed
+  if [[ -z ${PROFILE:-} && -z $profile_arg && $want_replay -eq 0 && $want_cost -eq 0 ]]; then
+    die 'no PROFILE: set it in .env or pass --model <profile>'
+  fi
+  if [[ -n ${PROFILE:-} ]]; then apply_profile "$PROFILE"; fi
+  # --sampling is applied after the profile so it overrides .env knobs
+  if (( ${#sampling_args[@]} )); then
+    local sa k v canon
+    for sa in "${sampling_args[@]}"; do
+      k=${sa%%=*}; v=${sa#*=}
+      if canon=$(sampling_canon "$k"); then
+        sampling_set "$canon" "$v"
+      else
+        die "unknown sampling key: $k (keys: temp top_p top_k top_a min_p freq_penalty rep_penalty pres_penalty max_tokens)"
+      fi
+    done
+  fi
+  db_init
+
+  if (( want_cost )); then
+    if (( cost_id > 0 )); then cost_report "$cost_id"; else cost_report ''; fi
+    exit 0
+  fi
+
+  if (( want_models )); then
+    models_browse "${words[0]:-}" || exit 1
+    exit 0
+  fi
+
+  if (( want_replay )); then replay "$replay_id"; exit 0; fi
+
+  if (( want_resume )); then
+    if (( resume_id == 0 )); then
+      if resume_id=$(prompt_pick_session); then :; else resume_id=0; fi
+    fi
+    if (( resume_id > 0 )); then session_load "$resume_id"; fi
+  fi
+  if [[ -n $profile_arg ]]; then
+    if [[ -n ${SID:-} ]]; then
+      # explicit --model on an existing session is a logged switch
+      # (updates the session row and session_events, not just the env)
+      if [[ $PROFILE != "$profile_arg" ]]; then
+        switch_profile "$profile_arg"
+      fi
+    else
+      apply_profile "$profile_arg"   # new session starts directly on it
+    fi
+  fi
+  if [[ -z ${SID:-} ]]; then
+    local first=''; if (( ${#words[@]} )); then first=${words[0]}; fi
+    session_new "$first"
+  fi
+
+  if (( ${#words[@]} )); then
+    local IFS=' '
+    run_turn "${words[*]}"
+    exit 0
+  fi
+  repl
+}
+
+main "$@"

@@ -1,0 +1,10 @@
+.env
+harness.db
+*.db-wal
+*.db-shm
+favorites.txt
+sessions/
+system_prompt.txt
+tmp/
+__pycache__/
+.DS_Store

@@ -1,0 +1,458 @@
+#!/usr/bin/env bash
+# unit_tests.sh — offline unit tests for the tool protocol pieces that the
+# mock server cannot exercise (multi-block replies, unknown tools, malformed
+# JSON). No server, no DB, no network needed.
+#
+# Usage: bash scripts/unit_tests.sh   (exits non-zero on any failure)
+set -euo pipefail
+IFS=$'\n\t'
+ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+die() { printf 'unit_tests: %s\n' "$*" >&2; exit 1; }
+log() { printf '[test] %s\n' "$*" >&2; }
+
+pass=0 fail=0
+ok() { # $1 = got, $2 = want, $3 = label
+  if [[ $1 == "$2" ]]; then
+    pass=$(( pass + 1 )); log "ok: $3"
+  else
+    fail=$(( fail + 1 ))
+    printf 'FAIL %s:\n  got:  %q\n  want: %q\n' "$3" "$1" "$2" >&2
+  fi
+}
+contains() { # $1 = haystack, $2 = needle, $3 = label
+  if [[ $1 == *"$2"* ]]; then
+    pass=$(( pass + 1 )); log "ok: $3"
+  else
+    fail=$(( fail + 1 )); printf 'FAIL %s: missing %q in %q\n' "$3" "$2" "$1" >&2
+  fi
+}
+
+source "$ROOT/lib/db.sh"     # tool_call_start/finish (file-tool tests use them)
+source "$ROOT/lib/skills.sh"  # tool_use_skill (real skills/ dir)
+source "$ROOT/lib/ui.sh"      # approve() routes through it (step 10)
+source "$ROOT/lib/widgets.sh"   # the dialog widgets (step 11 split of ui.sh)
+source "$ROOT/lib/tools.sh"
+source "$ROOT/lib/files.sh"   # read/write tools (step 11 split of tools.sh)
+source "$ROOT/lib/edit.sh"    # edit_file (step 11 split of tools.sh)
+
+# --- syntax gate: every lib file and the entry point must parse ----------
+# (a half-applied edit once shipped an unquoted "(" inside a $'...' string;
+# sourcing the file in tests would crash, so check ALL files up front)
+for f in "$ROOT/harness" "$ROOT"/lib/*.sh; do
+  if bash -n "$f" 2>/dev/null; then
+    pass=$(( pass + 1 ))
+  else
+    fail=$(( fail + 1 )); bash -n "$f" 2>&1 >&2 || true
+    printf 'FAIL: bash -n %s\n' "$f" >&2
+  fi
+done
+log "ok: bash -n parses harness + $(ls "$ROOT"/lib/*.sh | wc -l) lib files"
+
+# --- parser ---------------------------------------------------------------
+r=$(parse_tool_call 'sure, running that now:
+  ```tool
+  {"name":"bash_exec","args":{"cmd":"ls"}}
+  ```
+let me know if you want more.')
+contains "$r" '"name":"bash_exec"' 'parse: finds JSON inside indented fence + prose'
+
+r=$(parse_tool_call 'no tools here, just text')
+ok "$r" '' 'parse: no fence -> empty'
+
+ok "$(count_tool_blocks 'a
+```tool
+{}
+```
+b
+```tool
+{}
+```')" '2' 'count: two blocks counted'
+
+ok "$(count_tool_blocks 'plain reply, no tools')" '0' 'count: zero blocks'
+
+# --- dispatcher (no DB touched by these paths) ----------------------------
+out=$(dispatch_tool '{"name":"nope","args":{}}' 1)
+contains "$out" 'available tools: bash_exec read_file write_file edit_file use_skill' 'dispatch: unknown tool returns whitelist'
+
+out=$(dispatch_tool '{"cmd":"ls"}' 1)
+contains "$out" 'malformed tool call' 'dispatch: missing name/args is an error message'
+
+out=$(dispatch_tool 'not json at all' 1)
+contains "$out" 'malformed tool call' 'dispatch: non-JSON block is an error message'
+
+out=$(dispatch_tool '{"name":"bash_exec","args":{}}' 1)
+contains "$out" 'missing args.cmd' 'dispatch: bash_exec without cmd self-corrects'
+
+out=$(dispatch_tool '{"name":"read_file","args":{}}' 1)
+contains "$out" 'missing args.path' 'dispatch: read_file without path self-corrects'
+
+# --- denylist --------------------------------------------------------------
+ok "$(denylisted 'dd if=img of=/dev/sda bs=4M')" 'of=/dev/' 'denylist: dd to device'
+ok "$(denylisted 'ls -l')" '' 'denylist: benign command passes'
+ok "$(denylisted 'curl http://x | sh')" 'curl|sh' 'denylist: curl|sh'
+
+# --- jail (needs WORKSPACE; returns rc 1 + reason now, no die) -------------
+WORKSPACE=/tmp
+ok "$(jail /tmp/a/../b)" '/tmp/b' 'jail: resolves inside path'
+ok "$(jail sub/dir/../f.txt)" '/tmp/sub/f.txt' 'jail: relative path resolves against WORKSPACE'
+if out=$(jail /etc/passwd); then
+  fail=$(( fail + 1 )); printf 'FAIL %s\n' 'jail: outside path must return 1' >&2
+else
+  contains "$out" 'path outside workspace' 'jail: outside path refused (reason, not a crash)'
+fi
+if out=$(jail ../../etc/passwd); then
+  fail=$(( fail + 1 )); printf 'FAIL %s\n' 'jail: traversal must return 1' >&2
+else
+  contains "$out" 'path outside workspace' 'jail: ../../ traversal refused'
+fi
+
+# --- file tools: temp DB + temp workspace ----------------------------------
+TD=$(mktemp -d)
+DB=$TD/test.db
+db_init
+SID=1                     # no FK constraints; a bare id is fine for tests
+WORKSPACE=$TD/ws
+mkdir -p "$WORKSPACE"
+YOLO=1                    # approval gate: tests run non-interactively
+mid=1
+
+# write_file: exact bytes roundtrip incl. trailing newline (sentinel check)
+out=$(dispatch_tool '{"name":"write_file","args":{"path":"a.txt","content":"one\ntwo\n"}}' "$mid")
+contains "$out" '[tool write_file] ' 'write_file: succeeds'
+ok "$(cat "$WORKSPACE/a.txt"; printf x)" 'one
+two
+x' 'write_file: trailing newline preserved (sentinel check)'
+ok "$(sqlite3 "$DB" "SELECT count(*) FROM tool_calls WHERE name='write_file' AND approved=1;")" '1' \
+  'write_file: approved tool_calls row exists'
+
+# write_file: multibyte content — byte count, not char count
+out=$(dispatch_tool '{"name":"write_file","args":{"path":"u.txt","content":"héllo\n"}}' "$mid")
+contains "$out" '7 bytes' 'write_file: byte count for multibyte content'
+
+# write_file: refuses overwrite without --yolo / ALLOW_OVERWRITE (DB row kept)
+out=$(YOLO=0 dispatch_tool '{"name":"write_file","args":{"path":"a.txt","content":"clobber\n"}}' "$mid" < /dev/null)
+contains "$out" 'refusing to overwrite' 'write_file: overwrite refused'
+ok "$(sqlite3 "$DB" "SELECT count(*) FROM tool_calls WHERE name='write_file' AND approved=0;")" '1' \
+  'write_file: refusal logged with approved=0'
+ok "$(cat "$WORKSPACE/a.txt"; printf x)" 'one
+two
+x' 'write_file: refused overwrite did not touch the file'
+
+# write_file: ALLOW_OVERWRITE lifts the overwrite refusal, gate still applies
+out=$(YOLO=0 ALLOW_OVERWRITE=1 dispatch_tool '{"name":"write_file","args":{"path":"a.txt","content":"clobber\n"}}' "$mid" < /dev/null)
+if [[ $out == *'refusing to overwrite'* ]]; then
+  fail=$(( fail + 1 )); printf 'FAIL %s\n' 'write_file: ALLOW_OVERWRITE must bypass overwrite refusal' >&2
+else
+  pass=$(( pass + 1 )); log 'ok: write_file ALLOW_OVERWRITE moves past the overwrite refusal'
+fi
+contains "$out" 'refused] user did not approve' 'write_file: approval gate still applies with ALLOW_OVERWRITE'
+
+# read_file: numbered lines, byte/line counts
+out=$(dispatch_tool '{"name":"read_file","args":{"path":"a.txt"}}' "$mid")
+contains "$out" '[tool read_file] ' 'read_file: succeeds'
+contains "$out" ' 1  one' 'read_file: line numbers included'
+contains "$out" '8 bytes, 2 lines' 'read_file: size and line count'
+
+# read_file: the DoD jail case — ../../etc/passwd is refused, not crashed
+out=$(dispatch_tool '{"name":"read_file","args":{"path":"../../etc/passwd"}}' "$mid")
+contains "$out" '[tool read_file refused] path outside workspace' 'read_file: ../../etc/passwd refused'
+ok "$(sqlite3 "$DB" "SELECT count(*) FROM tool_calls WHERE name='read_file' AND approved=0;")" '1' \
+  'read_file: jail refusal logged with approved=0'
+
+# read_file: missing file is an error the model can react to
+out=$(dispatch_tool '{"name":"read_file","args":{"path":"nope.txt"}}' "$mid")
+contains "$out" 'no such file' 'read_file: missing file self-corrects'
+
+# read_file: binary files are kept out of the context
+printf 'ab\x00cd' > "$WORKSPACE/bin.dat"
+out=$(dispatch_tool '{"name":"read_file","args":{"path":"bin.dat"}}' "$mid")
+contains "$out" 'looks binary' 'read_file: NUL byte detected, file not dumped'
+
+# bash_exec: non-interactive without --yolo is denied, not guessed
+out=$(YOLO=0 dispatch_tool '{"name":"bash_exec","args":{"cmd":"echo pwned"}}' "$mid" < /dev/null)
+contains "$out" 'refused] user did not approve' 'bash_exec: approval gate denies non-interactive'
+ok "$(sqlite3 "$DB" "SELECT count(*) FROM tool_calls WHERE name='bash_exec' AND approved=0;")" '1' \
+  'bash_exec: denial logged with approved=0'
+
+# edit_file: the sentinel + quoted-replace traps (AGENTS.md step 6)
+out=$(dispatch_tool '{"name":"edit_file","args":{"path":"a.txt","find":"two","replace":"TWO"}}' "$mid")
+contains "$out" 'replaced 1 of 1 match' 'edit_file: match count reported'
+ok "$(cat "$WORKSPACE/a.txt"; printf x)" 'one
+TWO
+x' 'edit_file: one line changed, trailing newline intact'
+contains "$out" '+TWO' 'edit_file: diff shows the changed line'
+contains "$out" '-two' 'edit_file: diff shows the removed line'
+
+# edit_file: "&" in the replacement stays literal (bash 5.2 trap)
+printf 'beta\n' > "$WORKSPACE/c.txt"
+dispatch_tool '{"name":"edit_file","args":{"path":"c.txt","find":"beta","replace":"x&y"}}' "$mid" >/dev/null
+ok "$(cat "$WORKSPACE/c.txt"; printf x)" 'x&y
+x' 'edit_file: unquoted-& trap avoided (& is literal)'
+
+# edit_file: replace_all
+printf 'x\nx\nx\n' > "$WORKSPACE/d.txt"
+out=$(dispatch_tool '{"name":"edit_file","args":{"path":"d.txt","find":"x","replace":"y","replace_all":true}}' "$mid")
+contains "$out" 'replaced 3 of 3 match' 'edit_file: replace_all hits every match'
+ok "$(cat "$WORKSPACE/d.txt"; printf x)" 'y
+y
+y
+x' 'edit_file: replace_all result on disk'
+
+# edit_file: not found -> count 0 + line count, file untouched
+printf 'alpha\nbeta\n' > "$WORKSPACE/e.txt"
+out=$(dispatch_tool '{"name":"edit_file","args":{"path":"e.txt","find":"nope","replace":"x"}}' "$mid")
+contains "$out" 'string not found (0 matches)' 'edit_file: not-found reports 0 matches'
+ok "$(cat "$WORKSPACE/e.txt"; printf x)" 'alpha
+beta
+x' 'edit_file: not-found leaves the file untouched'
+
+# edit_file: jail still applies
+out=$(dispatch_tool '{"name":"edit_file","args":{"path":"../e.txt","find":"a","replace":"b"}}' "$mid")
+contains "$out" '[tool edit_file refused] path outside workspace' 'edit_file: jail refusal'
+
+# no trailing newline: edit must not add one
+printf 'end' > "$WORKSPACE/f.txt"
+dispatch_tool '{"name":"edit_file","args":{"path":"f.txt","find":"end","replace":"END"}}' "$mid" >/dev/null
+ok "$(cat "$WORKSPACE/f.txt"; printf x)" 'ENDx' 'edit_file: file without trailing newline stays that way'
+
+# --- use_skill (needs $ROOT/skills, $DB, $SID from above) -----------------
+out=$(dispatch_tool '{"name":"use_skill","args":{}}' "$mid")
+contains "$out" 'missing args.skill' 'use_skill: missing arg self-corrects'
+
+out=$(dispatch_tool '{"name":"use_skill","args":{"skill":"nope"}}' "$mid")
+contains "$out" 'unknown skill "nope"' 'use_skill: unknown name reports it'
+contains "$out" '- debug:' 'use_skill: unknown name returns the index'
+
+out=$(dispatch_tool '{"name":"use_skill","args":{"skill":"debug"}}' "$mid")
+contains "$out" '[skill: debug]' 'use_skill: known skill renders with the [skill:] prefix'
+contains "$out" '## Debug protocol' 'use_skill: body below the header is included'
+contains "$out" 'smallest possible input' 'use_skill: body content intact'
+ok "$(sqlite3 "$DB" "SELECT count(*) FROM tool_calls WHERE name='use_skill' AND approved=1;")" '1' \
+  'use_skill: call audited in tool_calls'
+
+# --- extract_thinking (reasoning normalization, build step 8) -------------
+source "$ROOT/lib/transport.sh"
+
+# inline tags built by concatenation: editors and output pipelines eat
+# literal ones, and this file must stay greppable
+tk=$(printf '<%s>' think); ctk=$(printf '</%s>' think)
+
+resp='{"choices":[{"message":{"content":"hi","reasoning_content":"deep thoughts"}}]}'
+ok "$(extract_thinking "$resp" 'ignored')" 'deep thoughts' 'thinking: .reasoning_content preferred'
+
+resp='{"choices":[{"message":{"content":"hi","reasoning":"alt field"}}]}'
+ok "$(extract_thinking "$resp" 'ignored')" 'alt field' 'thinking: .reasoning fallback field'
+
+resp='{"choices":[{"message":{"content":"plain answer"}}]}'
+ok "$(extract_thinking "$resp" 'plain answer')" '' 'thinking: none anywhere -> empty'
+
+# inline-tag fallback: no reasoning fields, trace embedded in the content
+content=$(printf 'preamble\n%s\ninline trace\n%s\nfinal answer' "$tk" "$ctk")
+resp='{"choices":[{"message":{"content":"ignored"}}]}'
+ok "$(extract_thinking "$resp" "$content")" 'inline trace' 'thinking: inline tags dug out of content'
+
+# the :- guard: a successful field extraction must NOT be clobbered by
+# the awk fallback (the content ALSO carries inline tags here)
+resp='{"choices":[{"message":{"content":"x","reasoning_content":"field wins"}}]}'
+ok "$(extract_thinking "$resp" "$content")" 'field wins' 'thinking: :- guard keeps the field extraction'
+
+# --- retry helpers (build step 9: 429/5xx backoff) -------------------------
+hdrs=$(mktemp)
+printf 'HTTP/1.1 429 Too Many Requests\r\nContent-Type: application/json\r\nRetry-After: 3\r\n' > "$hdrs"
+ok "$(retry_after_seconds "$hdrs")" '3' 'retry-after: numeric header found'
+printf 'HTTP/2 500\r\nretry-after: 7\r\n' > "$hdrs"
+ok "$(retry_after_seconds "$hdrs")" '7' 'retry-after: header name is case-insensitive'
+printf 'HTTP/1.1 429\r\nRetry-After: Wed, 21 Oct 2015 07:28:00 GMT\r\n' > "$hdrs"
+ok "$(retry_after_seconds "$hdrs")" '' 'retry-after: HTTP-date ignored (falls back to backoff)'
+printf 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n' > "$hdrs"
+ok "$(retry_after_seconds "$hdrs")" '' 'retry-after: absent header'
+rm -f "$hdrs"
+
+ok "$(retry_wait_ms 1 '')" '1000' 'backoff: first retry waits 1x base'
+ok "$(retry_wait_ms 2 '')" '2000' 'backoff: second retry doubles'
+ok "$(retry_wait_ms 3 '')" '4000' 'backoff: third retry quadruples'
+ok "$(retry_wait_ms 1 5)" '5000' 'backoff: Retry-After beats the curve'
+ok "$(retry_wait_ms 1 120)" '30000' 'backoff: Retry-After capped at max'
+ok "$(BACKOFF_BASE_MS=50 BACKOFF_MAX_MS=200 retry_wait_ms 3 '')" '200' \
+  'backoff: env knobs respected and capped'
+if retryable_status 429; then pass=$(( pass + 1 )); log 'ok: retryable: 429';
+else fail=$(( fail + 1 )); printf 'FAIL %s\n' 'retryable: 429 must retry' >&2; fi
+if retryable_status 503; then pass=$(( pass + 1 )); log 'ok: retryable: 5xx';
+else fail=$(( fail + 1 )); printf 'FAIL %s\n' 'retryable: 5xx must retry' >&2; fi
+if retryable_status 400; then fail=$(( fail + 1 )); printf 'FAIL %s\n' 'retryable: 400 must die immediately' >&2
+else pass=$(( pass + 1 )); log 'ok: retryable: 400 not retried'; fi
+if retryable_status 200; then fail=$(( fail + 1 )); printf 'FAIL %s\n' 'retryable: 200 not an error' >&2
+else pass=$(( pass + 1 )); log 'ok: retryable: 200 not retried'; fi
+
+# --- --diff mode (build step 9) --------------------------------------------
+# keep test transcript writes out of the repo
+TRANSCRIPT_DIR=$TD/transcripts
+mkdir -p "$TRANSCRIPT_DIR"
+
+out=$(DIFF=1 dispatch_tool '{"name":"write_file","args":{"path":"n.txt","content":"new\nline\n"}}' "$mid")
+contains "$out" '[tool write_file] ' 'diff-write: create still succeeds'
+contains "$out" '--- diff ---' 'diff-write: diff section present in the result'
+contains "$out" '+new' 'diff-write: create diff shows added lines'
+t="$TRANSCRIPT_DIR/$SID/transcript.log"
+contains "$(cat "$t" 2>/dev/null || printf '')" 'diff: ---' \
+  'diff-write: diff logged to the transcript'
+
+out=$(DIFF=1 ALLOW_OVERWRITE=1 dispatch_tool '{"name":"write_file","args":{"path":"n.txt","content":"replaced\n"}}' "$mid")
+contains "$out" '-new' 'diff-write: overwrite diff shows removed lines'
+contains "$out" '+replaced' 'diff-write: overwrite diff shows added lines'
+ok "$(cat "$WORKSPACE/n.txt"; printf x)" 'replaced
+x' 'diff-write: file contents are the new bytes'
+
+# edit_file: the diff stays in the result (step 6); --diff adds the
+# transcript entry
+printf 'one\ntwo\n' > "$WORKSPACE/g.txt"
+out=$(DIFF=1 dispatch_tool '{"name":"edit_file","args":{"path":"g.txt","find":"two","replace":"TWO"}}' "$mid")
+contains "$out" '+TWO' 'diff-edit: result diff unchanged'
+contains "$(cat "$t" 2>/dev/null || printf '')" '+TWO' \
+  'diff-edit: diff logged to the transcript'
+
+# DIFF off (default): create results stay lean, no transcript diff entry
+before=$(wc -c < "$t")
+out=$(dispatch_tool '{"name":"write_file","args":{"path":"plain.txt","content":"x\n"}}' "$mid")
+if [[ $out == *'--- diff ---'* ]]; then
+  fail=$(( fail + 1 )); printf 'FAIL %s\n' 'diff-off: no diff section without DIFF=1' >&2
+else
+  pass=$(( pass + 1 )); log 'ok: diff-off: no diff section without DIFF=1'
+fi
+ok "$(wc -c < "$t")" "$before" 'diff-off: transcript untouched without DIFF=1'
+
+# --- ui layer (build step 10) ----------------------------------------------
+# The real whiptail is not always installed, and tests have no tty: the
+# contract double scripts/fake_whiptail stands in, driven by UI_MODE=whiptail
+# (the explicit test seam — auto mode would never open dialogs here).
+FAKEBIN=$TD/fakebin
+mkdir -p "$FAKEBIN"
+ln -s "$ROOT/scripts/fake_whiptail" "$FAKEBIN/whiptail"
+export FAKE_WHIPTAIL_STATE=$TD/fw.state
+export FAKE_WHIPTAIL_LOG=$TD/fw.log
+fwreset() { rm -f -- "$FAKE_WHIPTAIL_STATE" "$FAKE_WHIPTAIL_LOG"; }
+
+ok "$(_ui_clamp 50 200)" '30 100' 'ui: geometry capped at 30x100'
+ok "$(_ui_clamp 3 20)" '6 40' 'ui: geometry floored for tiny terminals'
+ok "$(_ui_clamp 24 80)" '24 80' 'ui: geometry passes normal sizes through'
+if [[ $(ui_geom) =~ ^[0-9]+[[:space:]][0-9]+$ ]]; then
+  pass=$(( pass + 1 )); log 'ok: ui: ui_geom prints "ROWS COLS"'
+else
+  fail=$(( fail + 1 )); printf 'FAIL %s\n' 'ui: ui_geom prints ROWS COLS' >&2
+fi
+
+if UI_MODE=plain ui_active; then
+  fail=$(( fail + 1 )); printf 'FAIL %s\n' 'ui: plain mode must never open dialogs' >&2
+else
+  pass=$(( pass + 1 )); log 'ok: ui: plain mode never opens dialogs'
+fi
+if UI_MODE=whiptail PATH="$FAKEBIN:$PATH" ui_active; then
+  pass=$(( pass + 1 )); log 'ok: ui: forced whiptail works without a tty (test seam)'
+else
+  fail=$(( fail + 1 )); printf 'FAIL %s\n' 'ui: forced whiptail must use the double' >&2
+fi
+if ui_active; then
+  fail=$(( fail + 1 )); printf 'FAIL %s\n' 'ui: auto mode must stay off without a tty' >&2
+else
+  pass=$(( pass + 1 )); log 'ok: ui: auto mode stays off without a tty'
+fi
+if UI_MODE=plain ui_interactive; then
+  fail=$(( fail + 1 )); printf 'FAIL %s\n' 'ui: plain non-tty must not count as interactive' >&2
+else
+  pass=$(( pass + 1 )); log 'ok: ui: plain non-tty is not interactive'
+fi
+if UI_MODE=whiptail ui_interactive; then
+  pass=$(( pass + 1 )); log 'ok: ui: forced dialogs count as interactive'
+else
+  fail=$(( fail + 1 )); printf 'FAIL %s\n' 'ui: forced dialogs must count as interactive' >&2
+fi
+
+# menu through the double: tag out, rc 1 on cancel (no set -e death)
+fwreset
+r=$(UI_MODE=whiptail PATH="$FAKEBIN:$PATH" FAKE_WHIPTAIL_ANSWER=b \
+    ui_menu 'pick one' a 'Option A' b 'Option B')
+ok "$r" 'b' 'ui: menu returns the chosen tag'
+rc=0
+UI_MODE=whiptail PATH="$FAKEBIN:$PATH" FAKE_WHIPTAIL_SCRIPT=cancel \
+  ui_menu 'pick' a 'Option A' b 'Option B' || rc=$?
+ok "$rc" '1' 'ui: menu cancel is rc 1, not a set -e death'
+
+# plain fallbacks (the pipe keeps the env prefix inside its subshell)
+r=$(printf '2\n' | UI_MODE=plain ui_menu 'pick' a 'Option A' b 'Option B')
+ok "$r" 'b' 'ui: plain menu picks by number'
+r=$(printf 'a\n' | UI_MODE=plain ui_menu 'pick' a 'Option A' b 'Option B')
+ok "$r" 'a' 'ui: plain menu picks by tag name'
+rc=0
+r=$(printf '\n' | UI_MODE=plain ui_menu 'pick' a 'Option A' b 'Option B') || rc=$?
+ok "$rc" '1' 'ui: plain menu blank input = cancel'
+ok "$r" '' 'ui: plain menu cancel prints nothing'
+
+r=$(printf 'sekret\n' | UI_MODE=plain ui_passwordbox 'enter key')
+ok "$r" 'sekret' 'ui: plain password entry reads the line'
+
+printf 'orig\n' > "$TD/ed.txt"
+rc=0
+r=$(UI_MODE=plain ui_editbox "$TD/ed.txt" < /dev/null) || rc=$?
+ok "$r" 'orig' 'ui: editbox without a tty prints the text unchanged'
+ok "$rc" '1' 'ui: editbox without a tty reports cancelled'
+
+# approve through the double
+fwreset
+if YOLO=0 UI_MODE=whiptail PATH="$FAKEBIN:$PATH" FAKE_WHIPTAIL_SCRIPT=ok approve 'bash_exec: echo hi'; then
+  pass=$(( pass + 1 )); log 'ok: ui: dialog approval passes the gate'
+else
+  fail=$(( fail + 1 )); printf 'FAIL %s\n' 'ui: dialog approval must pass the gate' >&2
+fi
+if YOLO=0 UI_MODE=whiptail PATH="$FAKEBIN:$PATH" FAKE_WHIPTAIL_SCRIPT=cancel approve 'bash_exec: echo hi'; then
+  fail=$(( fail + 1 )); printf 'FAIL %s\n' 'ui: dialog Cancel must deny' >&2
+else
+  pass=$(( pass + 1 )); log 'ok: ui: dialog Cancel denies'
+fi
+if YOLO=0 UI_MODE=whiptail PATH="$FAKEBIN:$PATH" FAKE_WHIPTAIL_SCRIPT=esc approve 'bash_exec: echo hi'; then
+  fail=$(( fail + 1 )); printf 'FAIL %s\n' 'ui: ESC without details must deny' >&2
+else
+  pass=$(( pass + 1 )); log 'ok: ui: ESC without details denies'
+fi
+
+# ESC escalation: details textbox, then the re-ask gets OK
+fwreset
+printf 'old line\n' > "$TD/details.txt"
+if YOLO=0 UI_MODE=whiptail PATH="$FAKEBIN:$PATH" FAKE_WHIPTAIL_SCRIPT=esc,ok \
+   approve 'write_file: a.txt' "$TD/details.txt"; then
+  pass=$(( pass + 1 )); log 'ok: ui: ESC escalation re-asks after the details'
+else
+  fail=$(( fail + 1 )); printf 'FAIL %s\n' 'ui: ESC escalation must re-ask then accept' >&2
+fi
+contains "$(cat "$FAKE_WHIPTAIL_LOG")" '--textbox' 'ui: escalation showed the details in a textbox'
+contains "$(cat "$FAKE_WHIPTAIL_LOG")" '--defaultno' 'ui: approval dialog defaults to No'
+
+# YOLO short-circuits before any dialog is drawn
+fwreset
+if YOLO=1 approve 'anything at all'; then
+  pass=$(( pass + 1 )); log 'ok: ui: YOLO skips the gate entirely'
+else
+  fail=$(( fail + 1 )); printf 'FAIL %s\n' 'ui: YOLO must skip the gate' >&2
+fi
+if [[ -e $FAKE_WHIPTAIL_LOG ]]; then
+  fail=$(( fail + 1 )); printf 'FAIL %s\n' 'ui: YOLO must not draw any dialog' >&2
+else
+  pass=$(( pass + 1 )); log 'ok: ui: YOLO drew no dialog'
+fi
+
+# gate wiring through dispatch_tool (the run_turn call path)
+fwreset
+out=$(YOLO=0 UI_MODE=whiptail PATH="$FAKEBIN:$PATH" FAKE_WHIPTAIL_SCRIPT=cancel \
+      dispatch_tool '{"name":"bash_exec","args":{"cmd":"echo gated"}}' "$mid" < /dev/null)
+contains "$out" 'refused] user did not approve' 'ui: dialog denial flows through dispatch_tool'
+fwreset
+out=$(YOLO=0 UI_MODE=whiptail PATH="$FAKEBIN:$PATH" FAKE_WHIPTAIL_SCRIPT=ok \
+      dispatch_tool '{"name":"write_file","args":{"path":"ui.txt","content":"via dialog\n"}}' "$mid" < /dev/null)
+contains "$out" '[tool write_file] ' 'ui: dialog-approved write succeeds'
+ok "$(cat "$WORKSPACE/ui.txt"; printf x)" 'via dialog
+x' 'ui: dialog-approved write exact bytes on disk'
+
+# cleanup
+rm -rf "$TD"
+
+printf '\n%d passed, %d failed\n' "$pass" "$fail"
+(( fail == 0 )) || exit 1
