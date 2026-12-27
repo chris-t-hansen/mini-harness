@@ -39,6 +39,10 @@ plumbing. This project makes the plumbing the point:
 - Sampling controls per profile: temperature, top_p, top_k, top_a, min_p,
   frequency_penalty, repetition_penalty, presence_penalty, max_tokens —
   with a per-provider field-rename/drop map (`/sampling`, `--sampling k=v`)
+- Thinking level controls per profile and at runtime (`off`, `low`, `medium`,
+  `high`, `default`) via `/thinking`, `--thinking`, and `THINKING_<P>` /
+  `THINKING_FORMAT_<P>` (supports `reasoning_effort`, nested `reasoning`,
+  `chat_template_kwargs`, and `think`)
 - Session persistence, `--resume` (by id or interactive menu), `--replay`
 - Reasoning-trace capture (stored, never sent back to providers)
 - Per-call raw request/response logging with token and latency accounting
@@ -155,6 +159,7 @@ provider quirks like `max_tokens` are handled without code.
 ./mini-harness --replay 12              # print a transcript (thinking dimmed)
 ./mini-harness --profile openrouter "..." # one-shot on a specific profile
 ./mini-harness --sampling temp=0.7 --sampling top_k=40 "..."
+./mini-harness --thinking high "..."    # set reasoning effort (off|low|medium|high|default)
 ./mini-harness --models qwen            # list the provider's models, favorites first
 ./mini-harness --yolo "..."             # skip the tool approval gate
 ./mini-harness --yolo --diff "..."      # + diff -u after every write/edit
@@ -171,6 +176,7 @@ REPL commands:
 | `/models [substring]` | browse the provider's catalog, favorites first |
 | `/fav <id>` / `/unfav <id>` | star / unstar a model for this profile |
 | `/sampling [key value]` | show or set sampling knobs (`off` unsets) |
+| `/thinking [level]` | show/pick or set thinking level (`off`\|`low`\|`medium`\|`high`\|`default`) |
 | `/skills` | list available skills |
 | `/use <skill>` | inject a skill's instructions into the next turn |
 | `/usage [all]` | token usage for this session (or every session) |
@@ -216,6 +222,28 @@ away from strict OpenAI-style endpoints that reject unknown fields. At runtime,
 one-shot `--sampling temp=0.9` flag scripts it. Knob changes are logged to
 `session_events`; the raw wire JSON in `api_calls.request_json` is ground truth.
 
+### Controlling thinking levels
+
+For reasoning-capable models, set a default per profile in `.env` or change it
+live in the REPL or on the command line:
+
+```bash
+THINKING_OLLAMA=medium                  # off | low | medium | high | default (unset = not sent)
+THINKING_FORMAT_OLLAMA=reasoning_effort # optional; default is reasoning_effort
+```
+
+At runtime:
+- `/thinking` shows the current level and wire format (or opens a menu picker when whiptail dialogs are active).
+- `/thinking off`, `/thinking low`, `/thinking medium`, `/thinking high`, or `/thinking default` changes it for the current session and logs a `thinking_change` event to `session_events`.
+- `--thinking <level>` sets it from the command line (overrides `.env`, even when combined with `--profile`).
+- When set, the active level is shown in the startup status line (`| thinking <level>`).
+
+`THINKING_FORMAT_<P>` adapts the outbound wire shape without provider-specific code:
+- `reasoning_effort` *(default)*: `{"reasoning_effort":"low"|"medium"|"high"|"none"}` — OpenAI, Ollama (`/v1/chat/completions`), OpenRouter, Vercel AI Gateway, and modern llama.cpp.
+- `reasoning`: `{"reasoning":{"effort":"low"|"medium"|"high"|"none"}}` — OpenRouter nested format.
+- `chat_template_kwargs`: `{"chat_template_kwargs":{"enable_thinking":true|false}}` — llama.cpp / vLLM Qwen3/DeepSeek toggle.
+- `think`: `{"think":false|"low"|"medium"|"high"}`.
+
 ### Tools
 
 | Tool | Behavior |
@@ -251,7 +279,7 @@ in `skills/` — no registration step.
 ```
 mini-harness       entry point (arg parsing, REPL, turn loop)
 lib/config.sh      .env loader, profiles, mid-session switching
-lib/tuning.sh      sampling knobs, model overrides, favorites
+lib/tuning.sh      sampling knobs, thinking levels, model overrides, favorites
 lib/transport.sh   payload building, curl, 429/5xx backoff retries, response validation
 lib/spinner.sh     curl spinner + background curl capture (tty-only)
 lib/stream.sh      SSE streaming (STREAM=1): delta parsing, response reconstruction
@@ -311,8 +339,8 @@ decisions.
 Steps 0-11 of the build plan are implemented and tested (offline, against the
 bundled mock LLM server, a unit-test script, and an end-to-end suite that
 includes a real-pty run and a whiptail contract double), plus post-step-11
-additions (`@file` / `@file:start-end` prompt tagging and small-model
-refinements): scaffold, transport, session persistence, provider profiles,
+additions (`@file` / `@file:start-end` prompt tagging, small-model
+refinements, and `/thinking` / `--thinking` level controls): scaffold, transport, session persistence, provider profiles,
 mid-session switching, the skills library (both forms: REPL `/use` and the
 model-invoked `use_skill` tool), the sampling-knob layer with provider rename
 maps, model discovery with favorites (`/models`, `/fav`, `--models`),

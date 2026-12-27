@@ -82,7 +82,7 @@ existing code is the reference implementation for style and pitfalls.
 harness/
   harness            # entry point: arg parsing, REPL loop, one-shot dispatch
   lib/config.sh      # .env loader, profiles, switch_profile()
-  lib/tuning.sh      # sampling knobs, model_set(), favorites (split of config.sh)
+  lib/tuning.sh      # sampling knobs, thinking levels, model_set(), favorites (split of config.sh)
   lib/transport.sh   # payload building, curl, retries, response normalization
   lib/tools.sh       # tool dispatcher + whitelist, approval gate, jail, bash_exec
   lib/files.sh       # tool_read_file + tool_write_file (step 11 split of tools.sh)
@@ -714,3 +714,22 @@ in a tty, Cancel on the approval gate logs a denial and continues the session.
    dependency (not always preinstalled); the test suites find it on
    PATH. `skills/bash-pitfalls.md` carries 22 numbered entries and is
    the model-loadable form of section 2's ground rules.
+
+**Post-step-11 addition — Thinking level controls (`lib/tuning.sh`):**
+
+- Per-profile `.env` knobs: `THINKING_<P>` (`off` | `low` | `medium` | `high` |
+  `default`; unset = not sent) and `THINKING_FORMAT_<P>` (default:
+  `reasoning_effort`, also supporting `reasoning`, `chat_template_kwargs`, and
+  `think` — keeping zero per-provider code branches).
+- Payload merge order in `api_chat` (`lib/transport.sh`):
+  `{model, messages, stream} * $samp * $think * $extra`, so `EXTRA_<P>` remains
+  the final escape hatch.
+- Runtime & CLI: `/thinking` (shows active level + wire format, or opens a
+  whiptail menu when `ui_active`), `/thinking <level>`, and `--thinking <level>`
+  (applied after profile/session setup so it overrides `.env`). Every change is
+  audited as a `thinking_change` row in `session_events`.
+- Startup display: `ui_banner` (`lib/ui.sh`) includes `| thinking <level>` in
+  the status line whenever a level is set.
+- Note on locked decision 5: this controls outbound *effort* requests only;
+  returned `thinking` traces are still stored in `messages.thinking` and never
+  sent back in message history.

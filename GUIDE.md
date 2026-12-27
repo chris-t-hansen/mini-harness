@@ -60,7 +60,7 @@ argument; both paths share the same function). Here is the exact journey:
                        (system_prompt is assembled NOW: current profile,
                        current tool whitelist, current skills index — it is
                        never stored, so it can never be stale)
- 4. api_chat           {model, messages} * sampling knobs * EXTRA_<P>
+ 4. api_chat           {model, messages} * sampling knobs * thinking * EXTRA_<P>
                        ── curl ──▶ provider
                        429/5xx → backoff retry (Retry-After honored),
                        every attempt (including curl failures, status=0)
@@ -164,22 +164,26 @@ not in a `$()`, or the subshell would eat them), and the comment on
 override single vars), `profile_list` discovers profile names from
 `BASE_URL_*` keys, `apply_profile` copies a profile's variables into the
 active `BASE_URL` / `API_KEY` / `MODEL` / ... globals and loads its
-sampling knobs. `switch_profile` re-points env *and* the session row and
+sampling knobs plus `THINKING_<P>` / `THINKING_FORMAT_<P>`. `switch_profile` re-points env *and* the session row and
 appends a `profile_switch` event — a switch is a logged fact, not a
 side-effect.
 
-### lib/tuning.sh — sampling knobs and favorites
+### lib/tuning.sh — sampling knobs, thinking levels, and favorites
 
 Nine optional knobs (`SAMPLING` map, unset = not sent), the canonical-name
 aliases for `/sampling temp 0.7`, `sampling_json()` which renders the map
 to JSON and applies `RENAME_<P>` (rename a field for this provider, or map
-to `""` to drop it), `model_set` (per-session model override + event), and
-`favorites.txt` handling (`/fav`, starred models per profile).
+to `""` to drop it), thinking level controls (`thinking_canon`, `thinking_set`,
+`thinking_json`, `thinking_show`, `pick_thinking` for `/thinking` and
+`--thinking`: `off`/`low`/`medium`/`high`/`default`, rendered in the
+profile's `THINKING_FORMAT_<P>` — `reasoning_effort`, `reasoning`,
+`chat_template_kwargs`, or `think`), `model_set` (per-session model override
++ event), and `favorites.txt` handling (`/fav`, starred models per profile).
 
 ### lib/transport.sh — one HTTP call, with manners
 
 `api_chat` builds the payload with the merge order
-`{model, messages, stream} * sampling * EXTRA_<P>` — extras are always the
+`{model, messages, stream} * sampling * thinking * EXTRA_<P>` — extras are always the
 final escape hatch. Then curl, wrapped in the retry loop: 429/5xx are
 retried up to `MAX_API_RETRIES` extra times; a numeric `Retry-After`
 header wins over the exponential curve; both are capped by
@@ -315,7 +319,7 @@ Five tables in `mini-harness.db` (schema.sql, WAL mode, idempotent):
 | `messages` | message (user, assistant, or tool result as user text) | `content`, `thinking` (stored, never sent back), `model` per turn |
 | `tool_calls` | tool invocation, **written before execution** | `args_json`, `result`, `exit_code`, `duration_ms`, `approved` (0 = refused/denied — refusals are audited too) |
 | `api_calls` | wire request, **including every failed retry and curl failure (`http_status=0`)** | `request_json`, `response_json` (raw), `http_status`, tokens, `latency_ms` |
-| `session_events` | noteworthy fact | kinds: `session_start`, `profile_switch`, `model_switch`, `sampling_change`, `api_retry`, `prompt_edit`, `api_key_set` |
+| `session_events` | noteworthy fact | kinds: `session_start`, `profile_switch`, `model_switch`, `sampling_change`, `thinking_change`, `api_retry`, `prompt_edit`, `api_key_set` |
 
 Two ground rules hold everywhere: the DB is the source of truth for
 rebuilds, and the plain-text `sessions/<id>/transcript.log` is the
@@ -335,6 +339,8 @@ TEMPERATURE_LOCAL=0.7               # 9 optional sampling knobs; unset = not sen
 TOP_K_LOCAL=40
 REPETITION_PENALTY_LOCAL=1.1
 RENAME_LOCAL={"repetition_penalty":"repeat_penalty"}   # llama.cpp spelling
+#THINKING_LOCAL=medium              # off | low | medium | high | default
+#THINKING_FORMAT_LOCAL=reasoning_effort  # reasoning_effort|reasoning|chat_template_kwargs|think
 EXTRA_LOCAL={"max_tokens":4096}     # merged last: the escape hatch
 #STREAM_LOCAL=1                     # SSE streaming for this profile
 ```
