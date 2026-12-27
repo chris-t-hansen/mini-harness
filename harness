@@ -108,7 +108,7 @@ run_turn() { # $1 = user text
     payload=$(messages_payload "$ctx")        #   this is what makes switching,
     api_chat "$payload"                       #   resume and trimming one mechanism.
 
-    reply=$(jq -r '.choices[0].message.content // "(empty response)"' <<<"$RESP_JSON")
+    reply=$(jq -r '.choices[0].message.content // ""' <<<"$RESP_JSON")
     # reasoning traces: normalized in ONE place (lib/transport.sh),
     # stored in the messages row, never sent back to any provider
     thinking=$(extract_thinking "$RESP_JSON" "$reply")
@@ -125,7 +125,15 @@ run_turn() { # $1 = user text
         if [[ -t 1 ]]; then printf '\033[2m%s\033[0m\n' "$thinking"
         else printf '[thinking] %s\n' "$thinking"; fi
       fi
-      printf '%s\n' "$reply"
+      if [[ -n $reply ]]; then printf '%s\n' "$reply"; fi
+    fi
+
+    if [[ -z ${reply//[[:space:]]/} ]]; then
+      if [[ -n $thinking ]]; then
+        log "warning: model returned empty content (reasoning only — it may have emitted a native tool call that the server stripped)"
+      else
+        log "warning: model returned empty content"
+      fi
     fi
 
     nblocks=$(count_tool_blocks "$reply")
