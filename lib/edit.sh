@@ -26,7 +26,7 @@ tool_edit_file() { # $1 = call JSON, $2 = assistant message id. Literal
 
   if [[ -z $find ]]; then
     # an empty find would match position 0 and corrupt the file
-    printf '[tool edit_file error] empty find string: give the exact text to replace (read_file first and copy it verbatim)\n'
+    printf '[tool edit_file error] empty find string: match a short unique snippet verbatim; to append, include the last few words in both find and replace, e.g. {"find":"last words.","replace":"last words.\\nnew text"}\n'
     return 0
   fi
 
@@ -58,7 +58,7 @@ tool_edit_file() { # $1 = call JSON, $2 = assistant message id. Literal
   done
   if (( count == 0 )); then
     nlines=$(printf '%s' "$content" | awk 'END{print NR}')
-    printf '[tool edit_file error] string not found (0 matches) in %s (%d lines). Use read_file first and copy the text exactly, whitespace included.\n' \
+    printf '[tool edit_file error] string not found (0 matches) in %s (%d lines). Check for extra leading/trailing newlines or typos (a short unique snippet works; only call read_file if you have not read this file yet).\n' \
       "$p" "$nlines"
     return 0
   fi
