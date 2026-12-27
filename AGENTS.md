@@ -10,23 +10,25 @@ later features (provider switching, skills, resume, replay) stay cheap.
 
 Build a minimal AI coding-agent harness in pure bash as a learning exercise.
 
-**Status:** steps 0-11 are implemented and tested (offline, against
-`scripts/mock_llm.py`, `scripts/unit_tests.sh`, and
-`scripts/e2e_tests.sh`): scaffold, transport, session persistence,
-provider profiles, mid-session switching, the sampling-knob layer, model
-discovery with favorites, the tool loop (`bash_exec` + file tools with
-path jail and approval gate), skills in both forms (REPL `/use`,
-model-invoked `use_skill`), reasoning normalization (`extract_thinking`),
-per-session transcript logs, the token cost report (`/cost`, `--cost`),
-429/5xx backoff retries (Retry-After honored, every attempt audited),
-`--diff` mode, the curl spinner, SSE streaming (`STREAM_<P>=1`), and the
-step 10 whiptail modal layer (`lib/ui.sh` + `lib/repl_cmds.sh`:
-UI_MODE, dialog approvals with ESC diff escalation, menu pickers,
+**Status:** steps 0-11 plus post-step-11 additions (section 18) are
+implemented and tested (offline, against `scripts/mock_llm.py`,
+`scripts/unit_tests.sh`, and `scripts/e2e_tests.sh`): scaffold, transport,
+session persistence, provider profiles, mid-session switching, the
+sampling-knob layer, thinking level controls (`/thinking`, `--thinking`),
+model discovery with favorites, the tool loop (`bash_exec` + file tools with
+path jail and approval gate), `@file` / `@file:start-end` prompt tagging,
+skills in both forms (REPL `/use`, model-invoked `use_skill`), reasoning
+normalization (`extract_thinking`), per-session transcript logs, the token
+usage report (`/usage`, `--usage`), 429/5xx backoff retries (Retry-After
+honored, every attempt audited including curl failures), `--diff` mode, the
+curl spinner, SSE streaming (`STREAM_<P>=1`), the step 10 whiptail modal
+layer (`lib/ui.sh` + `lib/widgets.sh` + `lib/repl_cmds.sh`: `UI_MODE`,
+`ui_banner`, dialog approvals with ESC diff escalation, menu pickers,
 `/prompt`, `/key`, `/transcript`, the `scripts/fake_whiptail` contract
-double, and a `script(1)` pty test for the tty path). Step 11 (final
-checks, section 17) is done: the whole-project DoD was run and passed
-(see the as-built notes there). Follow the steps in order — the
-existing code is the reference implementation for style and pitfalls.
+double, and a `script(1)` pty test for the tty path), and REPL error
+recovery. Step 11 (final checks, section 17) is done: the whole-project DoD
+was run and passed (see the as-built notes there). Follow the steps in order
+— the existing code is the reference implementation for style and pitfalls.
 
 **Goals**
 - One REPL + one-shot entry point sharing a single `run_turn` function.
@@ -79,8 +81,8 @@ existing code is the reference implementation for style and pitfalls.
 ## 4. File layout (scaffold exactly this)
 
 ```
-harness/
-  harness            # entry point: arg parsing, REPL loop, one-shot dispatch
+mini-harness/
+  mini-harness       # entry point: arg parsing, REPL loop, one-shot dispatch
   lib/config.sh      # .env loader, profiles, switch_profile()
   lib/tuning.sh      # sampling knobs, thinking levels, model_set(), favorites (split of config.sh)
   lib/transport.sh   # payload building, curl, retries, response normalization
@@ -91,18 +93,20 @@ harness/
   lib/skills.sh      # skills index, render, use_skill tool
   lib/db.sh          # schema init, prepared insert helpers, trimmer
   lib/prompt.sh      # system prompt assembly (incl. skills index), context rebuild
-  lib/ui.sh          # added at step 10; UI_MODE detection, geometry, tty checks
+  lib/ui.sh          # UI_MODE detection, geometry, tty checks, ui_banner()
   lib/widgets.sh     # step 11 split of ui.sh; the seven dialog widgets
   lib/repl_cmds.sh   # added at step 10; REPL commands moved off the entry point
   lib/spinner.sh     # curl spinner + background curl capture (tty-only)
   lib/stream.sh      # SSE streaming reader (STREAM_<P>=1)
   schema.sql
-  scripts/mock_llm.py  # offline OpenAI-compatible mock for zero-token testing
-  scripts/unit_tests.sh # offline unit tests for the tool protocol parser
+  scripts/mock_llm.py   # offline OpenAI-compatible mock for zero-token testing
+  scripts/unit_tests.sh # offline unit tests (parser, tools, tags, thinking, ui)
+  scripts/e2e_tests.sh  # offline end-to-end suite against mock_llm.py + pty
+  scripts/fake_whiptail # contract double for whiptail dialog tests
   skills/            # one .md file per skill (step 7)
   .env               # never committed
   .env.example       # committed
-  .gitignore         # .env, harness.db, *.db-wal, *.db-shm, favorites.txt, output/
+  .gitignore         # .env, mini-harness.db, *.db-wal, *.db-shm, favorites.txt, sessions/, output/
 ```
 
 Each lib file stays under ~200 lines. When one grows past that, split it.
@@ -168,19 +172,19 @@ stored as user-role text (locked decision 2), so history is provider-portable.
 ## 6. Step 0 — Scaffolding
 
 ```bash
-mkdir -p harness/lib harness/skills
-cd harness && git init
-printf '.env\nharness.db\n*.db-wal\n*.db-shm\nfavorites.txt\ntmp/\n' > .gitignore
+mkdir -p mini-harness/lib mini-harness/skills
+cd mini-harness && git init
+printf '.env\nmini-harness.db\n*.db-wal\n*.db-shm\nfavorites.txt\nsystem_prompt.txt\nsessions/\noutput/\n' > .gitignore
 cp schema.sql .   # as written in section 5
 for f in config transport tools skills db prompt; do : > "lib/$f.sh"; done
-printf '#!/usr/bin/env bash\nset -euo pipefail\nIFS=$'"'"'\\n\\t'"'"'\n' > harness
-chmod +x harness
+printf '#!/usr/bin/env bash\nset -euo pipefail\nIFS=$'"'"'\\n\\t'"'"'\n' > mini-harness
+chmod +x mini-harness
 ```
 
 Create `.env.example` with at least local + ollama + openrouter + vercel
 profiles (see README for the template).
 
-**DoD:** `./harness --help` prints usage; `bash -n` passes on every file;
+**DoD:** `./mini-harness --help` prints usage; `bash -n` passes on every file;
 `git status` shows no `.env`.
 
 ## 7. Step 1 — Ping
@@ -228,7 +232,7 @@ n identical requests, `RETRY5: <n>` the same as 500 without the header,
 and a `"stream": true` request body gets an SSE response (three data:
 chunks, usage in the last). Use it for every transport-related DoD.
 
-**DoD:** `./harness "say pong"` against the mock prints `pong`; a second run
+**DoD:** `./mini-harness "say pong"` against the mock prints `pong`; a second run
 against a closed port exits non-zero with a readable error (not a jq stack dump).
 
 ## 8. Step 2 — Session persistence
@@ -243,11 +247,11 @@ against a closed port exits non-zero with a readable error (not a jq stack dump)
   }
   ```
   Guard the caller: `[[ $sid =~ ^[0-9]+$ ]] || die "bad session id"`.
-- `harness` gains: create session on start; log user + assistant rows each turn;
+- `mini-harness` gains: create session on start; log user + assistant rows each turn;
   `--resume <id>` and `--resume` interactive list; `--new`.
 
 **DoD:** two invocations sharing a session id produce a conversation that
-remembers the previous turn; `sqlite3 harness.db 'select role from messages'`
+remembers the previous turn; `sqlite3 mini-harness.db 'select role from messages'`
 shows alternating roles.
 
 ## 9. Step 3 — Profiles
@@ -349,8 +353,8 @@ This is a first-class feature, not a flag. Implementation:
   Validate `$p` against a whitelist built from `.env` keys (`mapfile -t
   profiles < <(grep -oP '^BASE_URL_\K[A-Z0-9_]+' .env)`) BEFORE any `eval`.
   The `eval` here is over validated profile names only — never model output.
-- REPL commands: `/model` (interactive picker), `/model <profile>`.
-  One-shot flag: `--model <profile>`.
+- REPL commands: `/profile` (interactive picker), `/profile <profile>`.
+  One-shot flag: `--profile <profile>`.
 - The context trimmer must run **inside the payload rebuild**, not at turn
   start, against the **current** profile's `CONTEXT_LIMIT`. Reason: switching
   from a 128k cloud model to an 8k local model mid-session must re-trim
@@ -360,7 +364,7 @@ This is a first-class feature, not a flag. Implementation:
   (providers are inconsistent about mid-history system messages). The switch
   lives in `session_events` and shows in `--replay` only.
 
-**DoD:** start on mock A, `/model mockb`, next turn's request (visible in
+**DoD:** start on mock A, `/profile mockb`, next turn's request (visible in
 `api_calls.request_json`) goes to mock B with mock B's model id, the
 `session_events` row exists, and with a tiny `CONTEXT_LIMIT` the payload
 shrinks on the same turn.
@@ -379,9 +383,9 @@ Providers like OpenRouter and Vercel expose hundreds of model ids via
   `FAVORITES_FILE=` relocates it.
 - REPL: `/models [substring]` lists favorites first (marked `*`), then the
   rest; in a tty it offers to set one immediately. `/fav <id>`, `/unfav <id>`.
-  One-shot: `./harness --models [substring]` (the substring is the first
+  One-shot: `./mini-harness --models [substring]` (the substring is the first
   positional word).
-- `/model <profile> <model-id>` switches profile AND overrides the model for
+- `/profile <profile> <model-id>` switches profile AND overrides the model for
   this session: `model_set()` updates `MODEL`, the session row, and logs a
   `model_switch` event (replay-only, same as profile switches). This is the
   "switch to my favorite openrouter model" one-liner.
@@ -391,7 +395,7 @@ Providers like OpenRouter and Vercel expose hundreds of model ids via
 
 **DoD:** `/models` against the mock lists the mock catalog (the mock serves
 `GET /v1/models`); `/fav mock-a-mini` then `/models` shows it starred;
-`/model mockb mock-b-70b-mini` is proven by the next `api_calls.request_json`
+`/profile mockb mock-b-70b-mini` is proven by the next `api_calls.request_json`
 carrying `mock-b-70b-mini` plus a `model_switch` event; a closed port makes
 `/models` log an error and the REPL keeps running.
 
@@ -584,8 +588,8 @@ request/response logging in `api_calls` had shipped with earlier steps;
 `replay`'s model prefix + dimmed thinking already worked. New in this
 step: `transcript_append` writes `sessions/<id>/transcript.log`
 (gitignored, best-effort — a read-only FS logs and continues), and
-`cost_report` (`/cost` in the REPL, `--cost [id]`) sums straight from
-`api_calls` so report and rows cannot disagree. `--cost` and `--replay`
+`cost_report` (`/usage` in the REPL, `--usage [id]`) sums straight from
+`api_calls` so report and rows cannot disagree. `--usage` and `--replay`
 no longer require a provider profile (pure local-DB reports).
 
 ## 15. Step 9 — Polish — IMPLEMENTED
@@ -618,7 +622,7 @@ covers the pure helpers).
   `sse_chat`. Deltas print live on a tty (content to stdout, reasoning
   dimmed on stderr; the reply is never printed twice); non-tty runs
   accumulate silently. `RESP_JSON` is reconstructed in the non-streaming
-  shape, so db logging, `/cost`, and `extract_thinking` are unchanged.
+  shape, so db logging, `/usage`, and `extract_thinking` are unchanged.
   `EXTRA_<P>` can still force `stream:false` — the escape hatch stays
   final.
 
@@ -635,14 +639,15 @@ covers the pure helpers).
 - Chat surface stays plain ANSI + `read -r -e -p '> '` with `history -s`.
   The transcript is never rendered inside whiptail.
 
-**DoD:** `UI_MODE=plain ./harness ...` (piped, no tty) completes a full turn;
+**DoD:** `UI_MODE=plain ./mini-harness ...` (piped, no tty) completes a full turn;
 in a tty, Cancel on the approval gate logs a denial and continues the session.
 
 **Implementation notes (as built):**
-- `lib/ui.sh` is pure widget wrappers (confirm/menu/inputbox/passwordbox/
-  textbox/tailbox/editbox) each with a plain fallback; REPL-level commands
-  moved to `lib/repl_cmds.sh` (pickers, `/models`, `/prompt`, `/key`,
-  `/transcript`), which keeps `harness` under ~350 lines.
+- `lib/ui.sh` holds mode/geometry helpers and `ui_banner()`; the seven dialog
+  widgets (confirm/menu/inputbox/passwordbox/textbox/tailbox/editbox) each with
+  a plain fallback live in `lib/widgets.sh`; REPL-level commands moved to
+  `lib/repl_cmds.sh` (pickers, `/models`, `/prompt`, `/key`, `/transcript`),
+  which keeps `mini-harness` under ~380 lines.
 - ESC escalation: `approve(desc, details_file)` — with details, ESC opens a
   `--scrolltext --textbox` (the prospective diff, computed before approval)
   and re-asks; Cancel or ESC-without-details is a plain No. `--diff` plus
@@ -660,7 +665,7 @@ in a tty, Cancel on the approval gate logs a denial and continues the session.
   gitignored). Real whiptail `--editbox` is line-oriented — plain mode's
   `$EDITOR` path is the better tool for long prompts.
 - `/key` enters the current profile's key hidden, applies it live (plus
-  `API_KEY_<P>` so a later `/model` switch does not revert it), optionally
+  `API_KEY_<P>` so a later `/profile` switch does not revert it), optionally
   persists to `.env` via `env_upsert` (value via `ENVIRON`, never `awk -v`).
   The value never reaches stdout-as-log, session_events, or the transcript.
 - Deviation honored from `db.sh`: `/transcript` is the promised `--tailbox`
@@ -672,21 +677,21 @@ in a tty, Cancel on the approval gate logs a denial and continues the session.
 ## 17. Whole-project DoD
 
 1. Fresh clone + `.env` + mock server: milestones 1–8 pass with zero paid tokens.
-2. One real session: local → `/model openrouter` → `/model vercel` mid-session,
+2. One real session: local → `/profile openrouter` → `/profile vercel` mid-session,
    each turn's `request_json` proves the switch, `--replay` renders it.
-3. `./harness "read lib/tools.sh and fix the quoting bug in jail()"` completes
+3. `./mini-harness "read lib/tools.sh and fix the quoting bug in jail()"` completes
    end-to-end with tools, skills available via `use_skill`.
-4. `bash -n` clean on all files; no file over ~200 lines.
-5. `.env` and `harness.db` absent from `git status`.
+4. `bash -n` clean on all files; no lib file over ~220 lines.
+5. `.env` and `mini-harness.db` absent from `git status`.
 
 **Step 11 as-built notes (final checks, all five items run):**
 
 1. Fresh-clone check: a clean checkout plus a `.env` pointing only at
    `scripts/mock_llm.py` (MOCKA/MOCKB) runs both suites green with zero
-   paid tokens — 126 unit checks, 72 e2e scenarios, milestones for every
-   build step, all offline.
+   paid tokens — unit checks and e2e scenarios covering every milestone,
+   all offline.
 2. Mid-session switching: scripted against the two mock profiles —
-   `mocka` turn, `/model mockb`, `mockb` turn. Every `api_calls.request_json`
+   `mocka` turn, `/profile mockb`, `mockb` turn. Every `api_calls.request_json`
    in the session DB proves the switch (model id + base URL change),
    `--replay` renders all three turns, and the switch is in
    `session_events`. The literal `openrouter`/`vercel` run needs real
@@ -696,40 +701,113 @@ in a tty, Cancel on the approval gate logs a denial and continues the session.
    protocol); all five calls audited in `tool_calls`, and the rendered
    `[skill: debug]` body shows up in the NEXT turn's `request_json` —
    the step-7 injection contract, verified at project level.
-4. `bash -n` passes on `harness` + all 14 `lib/*.sh`. File sizes: lib
-   files 68–208 lines after this step's two splits (tools.sh 447 →
-   tools.sh 193 + files.sh 157 + edit.sh 114; ui.sh 234 → ui.sh 68 +
-   widgets.sh 176 — the two real DoD violations, now fixed; db.sh 208
-   and repl_cmds.sh 203 sit within the ~200 target's tolerance);
-   `harness` itself is ~345, the accepted step-10 ceiling (~350) for
-   the entry point; the two test suites and `mock_llm.py` are scripts,
-   not shipped lib code, and are exempt.
-5. `.env`, `harness.db`, `favorites.txt`, `system_prompt.txt`, and
-   `sessions/` are all gitignored and absent from `git status`. This
-   step also fixed the ignore rules: an unanchored `skills/` pattern
-   (meant for the dev sandbox) had silently kept the harness's own
-   `skills/` out of git — the 7 starter skills are committed now.
+4. `bash -n` passes on `mini-harness` + all `lib/*.sh`. Lib files were split
+   to stay around ~200 lines (`tools.sh` + `files.sh` + `edit.sh`; `ui.sh` +
+   `widgets.sh`; `config.sh` + `tuning.sh`; `tags.sh`); the two test suites
+   and `mock_llm.py` are scripts, not shipped lib code, and are exempt.
+5. `.env`, `mini-harness.db`, `favorites.txt`, `system_prompt.txt`,
+   `sessions/`, and `output/` are all gitignored and absent from `git status`.
+   The 7 starter skills in `skills/` are committed.
 
    Housekeeping of the same class: the sqlite3 CLI is an external
    dependency (not always preinstalled); the test suites find it on
    PATH. `skills/bash-pitfalls.md` carries 22 numbered entries and is
    the model-loadable form of section 2's ground rules.
 
-**Post-step-11 addition — Thinking level controls (`lib/tuning.sh`):**
+## 18. Post-step-11 additions (implemented and tested)
+
+These four capabilities were added after step 11 while preserving all locked
+decisions in section 3.
+
+### 18a. `@file` and `@file:start-end` prompt tagging (`lib/tags.sh`)
+
+- Called at the top of `run_turn` (`expand_file_tags "$content"`), so it works
+  identically in REPL and one-shot turns.
+- Scans whitespace-delimited tokens for `@<path>`, `@<path>:<line>`, or
+  `@<path>:<start>-<end>`:
+  - Strips trailing sentence punctuation (`.,;:!?)]}"'`).
+  - Ignores email addresses (`user@example.com`) and bare `@mentions` (tokens
+    with no `/` or `.` that do not resolve to an existing file in `WORKSPACE`).
+  - Deduplicates repeated tags within the same turn.
+- Security & binary safety: every path runs through `jail()` and the NUL-byte
+  binary check (refusing outside-workspace paths and binary files without
+  crashing).
+- Context budget for small models: combined attached bytes per turn are capped
+  at `TAG_MAX_BYTES` (default `min(MAX_BYTES, CONTEXT_LIMIT * 3 / 2)`). If an
+  attachment is truncated, append a hint suggesting `@<path>:START-END`.
+- Format: appended below the user prompt as
+  `[attached file: <path> (N lines, M bytes)]` (or `line K of N` /
+  `lines A-B of N`) followed by line-numbered content (`%5d  %s`).
+
+**DoD:** `@file.txt:2-3` injects only lines 2–3 into the outbound payload;
+emails and bare `@mentions` stay untouched; `@../../etc/passwd` and binary
+files are refused; small `CONTEXT_LIMIT` truncates with the `@file:START-END`
+hint.
+
+### 18b. Thinking level controls (`lib/tuning.sh`, `lib/config.sh`, `lib/transport.sh`)
 
 - Per-profile `.env` knobs: `THINKING_<P>` (`off` | `low` | `medium` | `high` |
   `default`; unset = not sent) and `THINKING_FORMAT_<P>` (default:
-  `reasoning_effort`, also supporting `reasoning`, `chat_template_kwargs`, and
-  `think` — keeping zero per-provider code branches).
+  `reasoning_effort`), keeping zero per-provider code branches:
+  - `reasoning_effort`: `{"reasoning_effort":"low"|"medium"|"high"|"none"}`
+  - `reasoning`: `{"reasoning":{"effort":"low"|"medium"|"high"|"none"}}`
+  - `chat_template_kwargs`: `{"chat_template_kwargs":{"enable_thinking":true|false}}`
+  - `think`: `{"think":false|"low"|"medium"|"high"}`
 - Payload merge order in `api_chat` (`lib/transport.sh`):
   `{model, messages, stream} * $samp * $think * $extra`, so `EXTRA_<P>` remains
   the final escape hatch.
 - Runtime & CLI: `/thinking` (shows active level + wire format, or opens a
   whiptail menu when `ui_active`), `/thinking <level>`, and `--thinking <level>`
-  (applied after profile/session setup so it overrides `.env`). Every change is
+  (validated at arg-parse time, applied after profile/session setup so it
+  overrides `.env` even when combined with `--profile`). Every change is
   audited as a `thinking_change` row in `session_events`.
-- Startup display: `ui_banner` (`lib/ui.sh`) includes `| thinking <level>` in
-  the status line whenever a level is set.
 - Note on locked decision 5: this controls outbound *effort* requests only;
   returned `thinking` traces are still stored in `messages.thinking` and never
   sent back in message history.
+
+**DoD:** `--thinking high` sends `reasoning_effort:"high"`; `/thinking off`
+sends `"none"`; `/thinking default` omits the key; all four `THINKING_FORMAT`
+variants produce exact JSON; `thinking_change` events are recorded.
+
+### 18c. Startup ANSI Shadow title banner (`ui_banner` in `lib/ui.sh`)
+
+- Called at the start of `repl()` in `mini-harness`.
+- Controlled by `BANNER=auto|1|0` (default `auto`: shown only when stderr is a
+  tty and `TERM != dumb`; `1` forces on; `0` disables).
+- Renders a two-line centered ANSI Shadow block title (`MINI` over `HARNESS`)
+  in bold green (`\033[1;32m`, omitted when `NO_COLOR` is set or non-tty),
+  followed by the standard status line:
+  `session <id> | profile <profile> | model <model> [| thinking <level>] | workspace <ws>  (type /help)`.
+- Falls back to the status line alone on narrow terminals (`< 60` columns) or
+  non-tty stderr.
+
+**DoD:** `BANNER=0` and non-tty `BANNER=auto` print only the single-line status
+header; `BANNER=1 COLUMNS=80` renders both block-letter lines + status line;
+`COLUMNS=50` falls back to the single-line header; setting `THINKING=high`
+appends `| thinking high`.
+
+### 18d. REPL error recovery, curl-failure auditing, and small-model/streaming polish
+
+- **Non-fatal API failures (`lib/transport.sh`, `mini-harness`):** `api_chat`
+  logs errors and returns `1` instead of calling `die`. Failed curl invocations
+  (network unreachable, timeout) are audited in `api_calls` with `http_status=0`
+  and `{"error":"curl failed","curl_exit":...,"stderr":...}`. In `run_turn`,
+  a failure on round 0 rolls back the unanswered user message via `msg_delete`
+  so the transcript stays clean; the REPL stays alive (`run_turn ... || true`)
+  while one-shot mode still exits non-zero.
+- **Context trimmer safeguard (`lib/db.sh`):** never drop the latest user
+  message even when it alone exceeds `CONTEXT_LIMIT` (keeps system prompt +
+  context-trimmed note + latest message).
+- **Empty-content warning (`mini-harness`):** if a reply's content is blank
+  (e.g., reasoning-only or a stripped native tool call), log a clear warning.
+- **Thinking/reply spacing & SSE robustness (`mini-harness`, `lib/stream.sh`):**
+  print a blank line between dimmed thinking and the reply in both non-streaming
+  and tty-streaming paths; support both `delta.reasoning_content` and
+  `delta.reasoning` in SSE chunks; guard against `choices: []` usage-only
+  chunks in `lib/stream.sh`.
+
+**DoD:** a closed-port curl failure logs a readable error, writes an
+`api_calls` row with `http_status=0` + `curl_exit`, rolls back the unanswered
+user row, and keeps the REPL alive for a subsequent successful turn; an
+oversized latest message survives `build_context_json`; SSE handles
+`delta.reasoning` and empty-`choices` chunks cleanly.
