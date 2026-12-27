@@ -67,14 +67,15 @@ api_chat() { # $1 = messages JSON array
   # reaches jq as invalid JSON.
   local extra=${PROFILE_EXTRA_JSON:-}
   if [[ -z $extra ]]; then extra='{}'; fi
-  local samp stream_flag=false
+  local samp think stream_flag=false
   samp=$(sampling_json)
+  think=$(thinking_json)
   if [[ ${STREAM:-0} == 1 ]]; then stream_flag=true; fi
   local payload
   payload=$(jq -nc --arg model "$MODEL" --argjson messages "$1" \
-                    --argjson samp "$samp" --argjson extra "$extra" \
-                    --argjson stream "$stream_flag" \
-    '{model: $model, messages: $messages, stream: $stream} * $samp * $extra')
+                    --argjson samp "$samp" --argjson think "$think" \
+                    --argjson extra "$extra" --argjson stream "$stream_flag" \
+    '{model: $model, messages: $messages, stream: $stream} * $samp * $think * $extra')
   REQ_JSON=$payload
   STREAM_SHOWN=0
 

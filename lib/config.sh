@@ -48,12 +48,21 @@ profile_valid() { # $1 = uppercase profile name
 apply_profile() { # $1 = profile name (any case); dies if unknown
   local p=${1^^} v k
   profile_valid "$p" || die "unknown profile: $p (known: $(profile_list | tr '\n' ' '))"
-  for v in BASE_URL API_KEY MODEL TIMEOUT CONTEXT_LIMIT STREAM; do
+  for v in BASE_URL API_KEY MODEL TIMEOUT CONTEXT_LIMIT STREAM THINKING_FORMAT; do
     eval "$v=\${${v}_${p}:-}"
   done
   # shellcheck disable=SC2016  # deliberate: expanded by eval at runtime
   eval "PROFILE_EXTRA_JSON=\${EXTRA_${p}:-}"
   eval "PROFILE_RENAME_JSON=\${RENAME_${p}:-}"
+  eval "v=\${THINKING_${p}:-}"
+  if [[ -n $v ]]; then
+    if ! THINKING=$(thinking_canon "$v"); then
+      log "thinking: ignoring invalid THINKING_${p}='$v' (valid: off low medium high default)"
+      THINKING=''
+    fi
+  else
+    THINKING=''
+  fi
   # load the profile's sampling knobs into the SAMPLING map (tuning.sh);
   # a knob absent from .env is simply not sent. eval runs over our own
   # fixed key names — never over model or user output.

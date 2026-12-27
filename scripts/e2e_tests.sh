@@ -395,6 +395,30 @@ else
   pass=$(( pass + 1 )); log 'ok: S20 tags: out-of-range line 1 excluded'
 fi
 
+# --- S21: thinking levels (--thinking, /thinking, wire payload + events) ----
+run --thinking high "PARAMS: check high"
+ok "$RUN_RC" 0 'S21 thinking: one-shot --thinking high exits 0'
+contains "$LAST_OUT" '"reasoning_effort": "high"' 'S21 thinking: outbound payload carries reasoning_effort=high'
+
+cat > "$TMP/think.in" <<'EOF'
+/thinking
+/thinking off
+PARAMS: check off
+/thinking default
+PARAMS: check default
+/exit
+EOF
+run_stdin "$TMP/think.in" --thinking low
+ok "$RUN_RC" 0 'S21 thinking: REPL /thinking flow exits 0'
+contains "$LAST_OUT" 'thinking for MOCKA: low' 'S21 thinking: /thinking shows active level'
+contains "$LAST_OUT" '"reasoning_effort": "none"' 'S21 thinking: /thinking off sends reasoning_effort=none'
+s=$(sid)
+ev_n=$(sqlite3 "$DB" "SELECT count(*) FROM session_events WHERE session_id=$s AND kind='thinking_change';")
+ok "$ev_n" '3' 'S21 thinking: thinking_change events recorded (CLI + 2 REPL changes)'
+last_req=$(sqlite3 "$DB" "SELECT request_json FROM api_calls WHERE session_id=$s ORDER BY id DESC LIMIT 1;")
+ok "$(jq 'has("reasoning_effort")' <<<"$last_req")" 'false' \
+  'S21 thinking: /thinking default omits reasoning_effort from payload'
+
 # --- wrap up ----------------------------------------------------------------
 kill "$MOCK_PID" 2>/dev/null || true
 rm -rf "$TMP"

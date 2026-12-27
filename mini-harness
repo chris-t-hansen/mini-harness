@@ -51,6 +51,7 @@ Flags:
   --sampling KEY=VALUE  set a sampling knob, repeatable
                         (temp top_p top_k top_a min_p freq_penalty
                         rep_penalty pres_penalty max_tokens; e.g. --sampling temp=0.7)
+  --thinking LEVEL      set thinking level (off|low|medium|high|default)
   --models [SUBSTRING]  list the provider's models (favorites first) and exit
   --replay ID           print the transcript of session ID and exit
   --usage [ID]          token usage report (one session, or all)
@@ -66,6 +67,7 @@ REPL commands:
   /models [substring]           browse the provider's catalog (favorites first)
   /fav <model-id> /unfav <model-id>
   /sampling [key value]         show or set knobs (value "off" unsets)
+  /thinking [level]             show/pick or set thinking (off|low|medium|high|default)
   /skills /use <skill>
   /usage [all]          token usage for this session (or every session)
   /prompt               edit the system prompt persona (saved to
@@ -90,6 +92,7 @@ Environment:
   MAX_API_RETRIES=3        retry budget for 429/5xx (Retry-After honored;
                            BACKOFF_BASE_MS/BACKOFF_MAX_MS shape the curve)
   SPINNER=1                curl progress spinner on a tty (0 disables)
+  BANNER=auto|1|0          startup title banner in the REPL (auto = tty only)
   TAG_MAX_BYTES=...        max combined bytes injected by @file tags per turn
                            (default: min(MAX_BYTES, CONTEXT_LIMIT * 3 / 2))
   Variables already set in the process environment override .env values.
@@ -179,8 +182,7 @@ run_turn() { # $1 = user text
 SKILL_PENDING=''
 
 repl() {
-  printf 'session %s | profile %s | model %s | workspace %s  (type /help)\n' \
-    "$SID" "$PROFILE" "$MODEL" "$WORKSPACE" >&2
+  ui_banner
   local line skill_text content sname id
   while :; do
     if [[ -t 0 ]]; then
@@ -233,6 +235,10 @@ repl() {
         else
           log "unknown sampling key: $sk (keys: temp top_p top_k top_a min_p freq_penalty rep_penalty pres_penalty max_tokens)"
         fi ;;
+      /thinking)
+        pick_thinking || true ;;
+      /thinking\ *)
+        thinking_set "${line#/thinking }" || true ;;
       /usage)
         cost_report "$SID" ;;
       /usage\ all)
@@ -265,7 +271,7 @@ repl() {
 
 # --- entry point --------------------------------------------------------
 main() {
-  local want_replay=0 want_resume=0 want_models=0 want_cost=0 replay_id=0 resume_id=0 cost_id=0 profile_arg=''
+  local want_replay=0 want_resume=0 want_models=0 want_cost=0 replay_id=0 resume_id=0 cost_id=0 profile_arg='' thinking_arg='' has_thinking_arg=0
   local -a words=() sampling_args=()
   while (( $# )); do
     case $1 in
@@ -279,6 +285,10 @@ main() {
       --sampling)
         [[ ${2:-} == *=* ]] || die '--sampling needs KEY=VALUE (e.g. --sampling temp=0.7)'
         sampling_args+=("$2"); shift ;;
+      --thinking)
+        [[ -n ${2:-} ]] || die '--thinking needs a level (off|low|medium|high|default)'
+        thinking_canon "$2" >/dev/null || die "unknown thinking level: $2 (valid: off low medium high default)"
+        thinking_arg=$2; has_thinking_arg=1; shift ;;
       --models)
         want_models=1 ;;
       --usage)
@@ -355,6 +365,9 @@ main() {
   if [[ -z ${SID:-} ]]; then
     local first=''; if (( ${#words[@]} )); then first=${words[0]}; fi
     session_new "$first"
+  fi
+  if (( has_thinking_arg )); then
+    thinking_set "$thinking_arg"
   fi
 
   if (( ${#words[@]} )); then

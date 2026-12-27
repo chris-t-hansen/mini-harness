@@ -35,6 +35,7 @@ source "$ROOT/lib/tools.sh"
 source "$ROOT/lib/files.sh"   # read/write tools (step 11 split of tools.sh)
 source "$ROOT/lib/edit.sh"    # edit_file (step 11 split of tools.sh)
 source "$ROOT/lib/tags.sh"    # @file / @file:start-end tag expansion
+source "$ROOT/lib/tuning.sh"  # sampling knobs & thinking levels
 
 # --- syntax gate: every lib file and the entry point must parse ----------
 # (a half-applied edit once shipped an unquoted "(" inside a $'...' string;
@@ -511,6 +512,51 @@ msg_add "$SID" user "$big_turn" '' '' >/dev/null
 ctx=$(CONTEXT_LIMIT=50 build_context_json "$SID")
 ok "$(jq 'length' <<<"$ctx")" '2' 'trimmer: keeps context note + oversized latest message'
 contains "$(jq -r '.[1].content' <<<"$ctx")" 'prompt xxxxx' 'trimmer: latest oversized message preserved'
+
+# ui_banner: startup title + status bar
+out=$(SID=7 PROFILE=LOCAL MODEL=qwen3-8b WORKSPACE=/tmp/ws BANNER=0 ui_banner 2>&1)
+ok "$out" 'session 7 | profile LOCAL | model qwen3-8b | workspace /tmp/ws  (type /help)' \
+  'banner: BANNER=0 prints compact single-line header'
+out=$(SID=7 PROFILE=LOCAL MODEL=qwen3-8b WORKSPACE=/tmp/ws BANNER=auto ui_banner 2>&1)
+ok "$out" 'session 7 | profile LOCAL | model qwen3-8b | workspace /tmp/ws  (type /help)' \
+  'banner: BANNER=auto stays compact when stderr is not a tty'
+out=$(SID=7 PROFILE=LOCAL MODEL=qwen3-8b WORKSPACE=/tmp/ws BANNER=1 COLUMNS=80 ui_banner 2>&1)
+contains "$out" '███╗   ███╗██╗███╗   ██╗██╗' 'banner: renders MINI block letters'
+contains "$out" '██╗  ██╗ █████╗ ██████╗ ███╗   ██╗███████╗███████╗███████╗' 'banner: renders HARNESS block letters'
+contains "$out" 'session 7 | profile LOCAL | model qwen3-8b | workspace /tmp/ws  (type /help)' 'banner: renders original status line'
+out=$(SID=7 PROFILE=LOCAL MODEL=qwen3-8b WORKSPACE=/tmp/ws BANNER=1 COLUMNS=50 ui_banner 2>&1)
+ok "$out" 'session 7 | profile LOCAL | model qwen3-8b | workspace /tmp/ws  (type /help)' \
+  'banner: falls back to compact header on narrow terminals'
+out=$(SID=7 PROFILE=LOCAL MODEL=qwen3-8b THINKING=high WORKSPACE=/tmp/ws BANNER=0 ui_banner 2>&1)
+ok "$out" 'session 7 | profile LOCAL | model qwen3-8b | thinking high | workspace /tmp/ws  (type /help)' \
+  'banner: shows thinking level in status line when set'
+
+# thinking levels: canon, wire formats, set/show
+ok "$(thinking_canon med)" 'medium' 'thinking: canon med -> medium'
+ok "$(thinking_canon none)" 'off' 'thinking: canon none -> off'
+ok "$(thinking_canon default)" '' 'thinking: canon default -> empty'
+if thinking_canon ultra >/dev/null 2>&1; then
+  fail=$(( fail + 1 )); printf 'FAIL thinking: invalid level should return 1\n' >&2
+else
+  pass=$(( pass + 1 )); log 'ok: thinking: invalid level rejected'
+fi
+ok "$(THINKING='' thinking_json)" '{}' 'thinking: unset emits {}'
+ok "$(THINKING=high THINKING_FORMAT=reasoning_effort thinking_json)" '{"reasoning_effort":"high"}' \
+  'thinking: reasoning_effort format'
+ok "$(THINKING=off THINKING_FORMAT=reasoning_effort thinking_json)" '{"reasoning_effort":"none"}' \
+  'thinking: reasoning_effort off -> none'
+ok "$(THINKING=low THINKING_FORMAT=reasoning thinking_json)" '{"reasoning":{"effort":"low"}}' \
+  'thinking: nested reasoning format'
+ok "$(THINKING=off THINKING_FORMAT=chat_template_kwargs thinking_json)" '{"chat_template_kwargs":{"enable_thinking":false}}' \
+  'thinking: chat_template_kwargs off -> false'
+ok "$(THINKING=medium THINKING_FORMAT=chat_template_kwargs thinking_json)" '{"chat_template_kwargs":{"enable_thinking":true}}' \
+  'thinking: chat_template_kwargs medium -> true'
+ok "$(THINKING=off THINKING_FORMAT=think thinking_json)" '{"think":false}' \
+  'thinking: think format off -> false'
+ok "$(THINKING=high THINKING_FORMAT=think thinking_json)" '{"think":"high"}' \
+  'thinking: think format high'
+out=$(PROFILE=LOCAL THINKING=medium THINKING_FORMAT=reasoning_effort thinking_show)
+ok "$out" 'thinking for LOCAL: medium (format: reasoning_effort)' 'thinking: thinking_show output'
 
 # cleanup
 rm -rf "$TD"

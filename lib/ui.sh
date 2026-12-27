@@ -64,5 +64,61 @@ ui_geom() { # prints "ROWS COLS" from the controlling terminal
   fi
   _ui_clamp "$rows" "$cols"
 }
+
+ui_banner() { # startup title + status line for the interactive REPL (stderr)
+  local mode=${BANNER:-auto} show=1
+  case $mode in
+    0|never|off) show=0 ;;
+    auto)
+      if [[ ! -t 2 || ${TERM:-dumb} == dumb ]]; then show=0; fi ;;
+    1|always|on) ;;
+    *)
+      log "unknown BANNER '${mode}' (auto|1|0); using auto"
+      if [[ ! -t 2 || ${TERM:-dumb} == dumb ]]; then show=0; fi ;;
+  esac
+
+  if (( show )); then
+    local rows=24 cols=${COLUMNS:-80} sz
+    if [[ -t 2 ]]; then
+      sz=$(stty size 2> /dev/null < /dev/tty || true)
+      if [[ $sz =~ ^[0-9]+[[:space:]]+[0-9]+$ ]]; then
+        IFS=' ' read -r rows cols <<< "$sz"
+      fi
+    fi
+    if (( cols >= 60 )); then
+      local pad_m='' pad_h='' w=$(( cols > 80 ? 80 : cols ))
+      printf -v pad_m '%*s' $(( (w - 27) / 2 )) ''
+      printf -v pad_h '%*s' $(( (w - 58) / 2 )) ''
+
+      local c_logo='' c_reset=''
+      if [[ -t 2 && ${TERM:-dumb} != dumb && -z ${NO_COLOR:-} ]]; then
+        c_logo=$'\033[1;32m'
+        c_reset=$'\033[0m'
+      fi
+
+      {
+        printf '\n'
+        printf '%s%s███╗   ███╗██╗███╗   ██╗██╗%s\n' "$c_logo" "$pad_m" "$c_reset"
+        printf '%s%s████╗ ████║██║████╗  ██║██║%s\n' "$c_logo" "$pad_m" "$c_reset"
+        printf '%s%s██╔████╔██║██║██╔██╗ ██║██║%s\n' "$c_logo" "$pad_m" "$c_reset"
+        printf '%s%s██║╚██╔╝██║██║██║╚██╗██║██║%s\n' "$c_logo" "$pad_m" "$c_reset"
+        printf '%s%s██║ ╚═╝ ██║██║██║ ╚████║██║%s\n' "$c_logo" "$pad_m" "$c_reset"
+        printf '%s%s╚═╝     ╚═╝╚═╝╚═╝  ╚═══╝╚═╝%s\n' "$c_logo" "$pad_m" "$c_reset"
+        printf '%s%s██╗  ██╗ █████╗ ██████╗ ███╗   ██╗███████╗███████╗███████╗%s\n' "$c_logo" "$pad_h" "$c_reset"
+        printf '%s%s██║  ██║██╔══██╗██╔══██╗████╗  ██║██╔════╝██╔════╝██╔════╝%s\n' "$c_logo" "$pad_h" "$c_reset"
+        printf '%s%s███████║███████║██████╔╝██╔██╗ ██║█████╗  ███████╗███████╗%s\n' "$c_logo" "$pad_h" "$c_reset"
+        printf '%s%s██╔══██║██╔══██║██╔══██╗██║╚██╗██║██╔══╝  ╚════██║╚════██║%s\n' "$c_logo" "$pad_h" "$c_reset"
+        printf '%s%s██║  ██║██║  ██║██║  ██║██║ ╚████║███████╗███████║███████║%s\n' "$c_logo" "$pad_h" "$c_reset"
+        printf '%s%s╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝╚══════╝╚══════╝╚══════╝%s\n' "$c_logo" "$pad_h" "$c_reset"
+        printf '\n'
+      } >&2
+    fi
+  fi
+
+  local t_seg=''
+  if [[ -n ${THINKING:-} ]]; then t_seg=" | thinking $THINKING"; fi
+  printf 'session %s | profile %s | model %s%s | workspace %s  (type /help)\n' \
+    "$SID" "$PROFILE" "$MODEL" "$t_seg" "$WORKSPACE" >&2
+}
 # The widget functions (ui_confirm ... ui_editbox) live in
 # lib/widgets.sh, sourced right after this file.
