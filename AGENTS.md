@@ -87,6 +87,7 @@ harness/
   lib/tools.sh       # tool dispatcher + whitelist, approval gate, jail, bash_exec
   lib/files.sh       # tool_read_file + tool_write_file (step 11 split of tools.sh)
   lib/edit.sh        # tool_edit_file (step 11 split of tools.sh)
+  lib/tags.sh        # @file / @file:start-end prompt tagging (post-step 11)
   lib/skills.sh      # skills index, render, use_skill tool
   lib/db.sh          # schema init, prepared insert helpers, trimmer
   lib/prompt.sh      # system prompt assembly (incl. skills index), context rebuild
@@ -101,7 +102,7 @@ harness/
   skills/            # one .md file per skill (step 7)
   .env               # never committed
   .env.example       # committed
-  .gitignore         # .env, harness.db, *.db-wal, *.db-shm, favorites.txt
+  .gitignore         # .env, harness.db, *.db-wal, *.db-shm, favorites.txt, output/
 ```
 
 Each lib file stays under ~200 lines. When one grows past that, split it.

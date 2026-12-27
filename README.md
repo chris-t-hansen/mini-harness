@@ -30,6 +30,8 @@ plumbing. This project makes the plumbing the point:
 ## Features
 
 - REPL (`./harness`) and one-shot (`./harness "do thing"`) sharing one turn loop
+- `@file` and `@file:start-end` prompt tagging (works in both REPL and one-shot;
+  jail-checked, binary-guarded, and budget-capped to `CONTEXT_LIMIT`)
 - Tools: `read_file`, `write_file`, `edit_file`, `bash_exec`, `use_skill`
 - Mid-session provider and model switching (`/model openrouter`, `/model local`)
 - Model discovery: `/models [substring]` with a favorites shortlist (`/fav`,
@@ -109,7 +111,9 @@ RENAME_LOCAL={"repetition_penalty":"repeat_penalty"}
 BASE_URL_OLLAMA=http://127.0.0.1:11434/v1
 API_KEY_OLLAMA=
 MODEL_OLLAMA=qwen3:8b
+TIMEOUT_OLLAMA=300
 CONTEXT_LIMIT_OLLAMA=8192
+STREAM_OLLAMA=1
 
 BASE_URL_OPENROUTER=https://openrouter.ai/api/v1
 API_KEY_OPENROUTER=sk-or-...
@@ -143,7 +147,9 @@ provider quirks like `max_tokens` are handled without code.
 
 ```bash
 ./harness "one-shot prompt"
-./harness                          # interactive REPL
+./harness "review @README.md"      # attach a workspace file directly
+./harness "check @lib/tags.sh:1-40" # attach a specific line slice (great for small models)
+./harness                          # interactive REPL (@file works here too)
 ./harness --resume 12              # continue a session
 ./harness --resume                 # pick from a menu
 ./harness --replay 12              # print a transcript (thinking dimmed)
@@ -252,6 +258,7 @@ lib/stream.sh      SSE streaming (STREAM=1): delta parsing, response reconstruct
 lib/tools.sh       tool dispatcher, whitelist, approval gate, path jail, bash_exec
 lib/files.sh       tool_read_file + tool_write_file (overwrite guard, --diff)
 lib/edit.sh        tool_edit_file (literal find/replace + diff receipt)
+lib/tags.sh        @file / @file:start-end prompt tagging (jailed, budget-capped)
 lib/skills.sh      skills index, rendering, use_skill
 lib/db.sh          schema, inserts, payload rebuild, context trimmer
 lib/prompt.sh      system prompt assembly, skills index injection
@@ -264,8 +271,8 @@ favorites.txt      your starred models per profile (gitignored)
 system_prompt.txt  /prompt-edited persona override (gitignored)
 scripts/mock_llm.py    offline OpenAI-compatible mock (magic words + SSE)
 scripts/fake_whiptail   whiptail contract double for dialog tests
-scripts/unit_tests.sh  parser/denylist/jail/retry/diff/ui unit tests
-scripts/e2e_tests.sh   offline end-to-end suite (retries, streaming, --diff, UI/pty)
+scripts/unit_tests.sh  parser/denylist/jail/retry/diff/ui/tags unit tests
+scripts/e2e_tests.sh   offline end-to-end suite (retries, streaming, --diff, UI/pty, tags)
 ```
 
 A human-oriented tour of the whole codebase — what each file does and
@@ -301,22 +308,22 @@ decisions.
 
 ## Status
 
-Steps 0-10 of the build plan are implemented and tested (offline, against the
-bundled mock LLM server, a parser unit-test script, and an end-to-end suite
-that includes a real-pty run and a whiptail contract double): scaffold,
-transport, session persistence, provider profiles, mid-session switching,
-the skills library (both forms: REPL `/use` and the model-invoked `use_skill`
-tool), the sampling-knob layer with provider rename maps, model discovery
-with favorites (`/models`, `/fav`, `--models`), `--replay`, the `bash_exec`
-tool loop with a command denylist, the file tools
+Steps 0-11 of the build plan are implemented and tested (offline, against the
+bundled mock LLM server, a unit-test script, and an end-to-end suite that
+includes a real-pty run and a whiptail contract double), plus post-step-11
+additions (`@file` / `@file:start-end` prompt tagging and small-model
+refinements): scaffold, transport, session persistence, provider profiles,
+mid-session switching, the skills library (both forms: REPL `/use` and the
+model-invoked `use_skill` tool), the sampling-knob layer with provider rename
+maps, model discovery with favorites (`/models`, `/fav`, `--models`),
+`--replay`, the `bash_exec` tool loop with a command denylist, the file tools
 (`read_file`/`write_file`/`edit_file`) with the workspace path jail and
-approval gate, reasoning-trace capture from three provider conventions, a
-plain-text `transcript.log` per session, a token cost report
-(`/cost`, `--cost`), 429/5xx backoff retries with `Retry-After` honored,
-`--diff` mode, the tty spinner, SSE streaming (`STREAM_<P>=1`), and the
-whiptail modal layer (`UI_MODE`, dialog approvals with ESC diff escalation,
-`/prompt`, `/key`, `/transcript`). Remaining, in order: the final
-whole-project checks.
+approval gate, `@file` prompt tagging, reasoning-trace capture from three
+provider conventions, a plain-text `transcript.log` per session, a token cost
+report (`/cost`, `--cost`), 429/5xx backoff retries with `Retry-After`
+honored, `--diff` mode, the tty spinner, SSE streaming (`STREAM_<P>=1`), and
+the whiptail modal layer (`UI_MODE`, dialog approvals with ESC diff
+escalation, `/prompt`, `/key`, `/transcript`).
 
 Run the two mocks and try it with zero tokens:
 

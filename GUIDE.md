@@ -49,8 +49,12 @@ argument; both paths share the same function). Here is the exact journey:
  REPL / one-shot
    │  harness: run_turn "$content"
    ▼
+ 0. expand_file_tags   expand @file / @file:start-end tags into numbered
+                       [attached file: ...] blocks (jailed, binary-guarded,
+                       capped to CONTEXT_LIMIT * 3 / 2 or TAG_MAX_BYTES)
  1. msg_add            write your message to SQLite (messages row)
- 2. build_context_json read ALL rows back, trim to the context budget,
+ 2. build_context_json read ALL rows back, trim to the context budget
+                       (always keeping at least the latest message),
                        prepend an omission note if anything was dropped
  3. messages_payload   [system prompt] + context
                        (system_prompt is assembled NOW: current profile,
@@ -198,10 +202,11 @@ uses a *rc-file* to smuggle the exit code out of a background job
 `data:` lines with `read ... || [[ -n $line ]]` (curl's `-w` trailer has
 no trailing newline — pitfall #19), captures both `delta.reasoning_content`
 and `delta.reasoning` (Ollama/OpenRouter), prints deltas live only when
-stdout is a tty, and then reconstructs the *non-streaming* response shape
-(merging `reasoning_content` conditionally so empty reasoning never emits
-jq `empty` and collapses `choices` to `[]`) so that db logging, `/cost`,
-and thinking extraction never learn that streaming happened.
+stdout is a tty (with a blank line between dimmed thinking and the reply,
+matching non-streaming output), and then reconstructs the *non-streaming*
+response shape (merging `reasoning_content` conditionally so empty reasoning
+never emits jq `empty` and collapses `choices` to `[]`) so that db logging,
+`/cost`, and thinking extraction never learn that streaming happened.
 
 ### lib/tools.sh + lib/files.sh + lib/edit.sh — the tool loop
 
@@ -217,6 +222,17 @@ without `--yolo`/`ALLOW_OVERWRITE`), and edit_file (pure-bash literal
 single- or multi-line find/replace with an accurate match count and an
 `a/<path>` / `b/<path>` labeled diff receipt). Order matters: both are
 sourced after `tools.sh` because they call its helpers.
+
+### lib/tags.sh — `@file` prompt tagging
+
+`expand_file_tags` runs at the top of `run_turn()` (so REPL and one-shot
+behave identically) and expands `@path`, `@path:start-end`, and `@path:line`
+tokens into numbered `[attached file: ...]` blocks before the user message
+is written to SQLite. It reuses `jail()` and the NUL-byte binary guard,
+ignores email addresses and bare `@mentions`, deduplicates repeated tags,
+and caps total attached bytes per turn to `min(MAX_BYTES, CONTEXT_LIMIT * 3 / 2)`
+(overridable via `TAG_MAX_BYTES`) so small (~2B) models stay within their
+context window.
 
 ### lib/db.sh — the single source of truth
 
@@ -373,6 +389,7 @@ The whole system is testable with zero tokens and no network:
 | `BACKOFF_BASE_MS` / `BACKOFF_MAX_MS` | 1000 / 30000 | backoff curve + Retry-After cap |
 | `CMD_TIMEOUT` | 60 | bash_exec timeout |
 | `MAX_BYTES` | 48000 | tool output / file read truncation |
+| `TAG_MAX_BYTES` | `min(MAX_BYTES, CONTEXT_LIMIT * 3 / 2)` | max combined bytes injected by `@file` tags per turn |
 | `MAX_TOOL_ROUNDS` | 12 | tool-loop bound per turn |
 | `SPINNER` | 1 | curl spinner on a tty (0 disables) |
 | `ALLOW_OVERWRITE` | 0 | let write_file replace existing files |
