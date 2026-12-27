@@ -185,7 +185,11 @@ tool_bash_exec() { # $1 = call JSON, $2 = assistant message id
     err="(timed out after ${CMD_TIMEOUT:-60}s)"$'\n'"$err"
   fi
 
-  result=$(printf '[tool bash_exec rc=%d]\n%s\n-- stderr --\n%s' "$rc" "$out" "$err")
+  if (( rc == 0 )) && [[ -z $out && -z $err ]]; then
+    result='[tool bash_exec rc=0] (succeeded, no output)'
+  else
+    result=$(printf '[tool bash_exec rc=%d]\n%s\n-- stderr --\n%s' "$rc" "$out" "$err")
+  fi
   tool_call_finish "$tcid" "$result" "$rc" "$ms"
   printf '%s\n' "$result"
 }

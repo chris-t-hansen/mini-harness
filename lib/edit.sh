@@ -17,7 +17,7 @@ tool_edit_file() { # $1 = call JSON, $2 = assistant message id. Literal
   fi
   if ! jq -e '(.args.find    | type) == "string" and
               (.args.replace | type) == "string"' <<<"$call" >/dev/null 2>&1; then
-    printf '[tool edit_file error] args.find and args.replace must both be JSON strings; optionally args.replace_all=true\n'
+    printf '[tool edit_file error] args.find and args.replace must both be literal JSON strings (not regex or null); example: {"name":"edit_file","args":{"path":"f.txt","find":"last line","replace":"last line\\nnew line"}}\n'
     return 0
   fi
   find=$(jq -r '.args.find' <<<"$call")

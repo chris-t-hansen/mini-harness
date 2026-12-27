@@ -48,7 +48,8 @@ Tools (args are a JSON object; paths are workspace-relative):
 - bash_exec {\"cmd\"} — run a shell command; returns rc, stdout, stderr
 - read_file {\"path\"} — read a text file; line numbers included
 - write_file {\"path\",\"content\"} — create a new file (overwriting an existing file is refused — use edit_file)
-- edit_file {\"path\",\"find\",\"replace\"} — replace literal text (first occurrence; add \"replace_all\":true for every match); returns a diff
+- edit_file {\"path\",\"find\",\"replace\"} — replace literal text (NOT regex; first occurrence, or add \"replace_all\":true); to append, include the matched line in \"replace\", e.g.:
+  {\"name\":\"edit_file\",\"args\":{\"path\":\"f.txt\",\"find\":\"last line\",\"replace\":\"last line\\nnew line\"}}
 - use_skill {\"skill\"} — load a skill body from the index above; it arrives as your next message prefixed [skill: name] — follow it for the rest of the task
 
 Rules:
