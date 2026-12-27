@@ -85,7 +85,7 @@ run() { # $@ = harness args; sets RUN_RC and LAST_OUT. Output goes to a
      # function in a subshell and RUN_RC would never survive it
      # (bash-pitfalls #8 — its own test caught it)
   local rc=0
-  ( cd "$TMP" && exec "$ROOT/harness" "$@" ) > "$OUT_FILE" 2>&1 || rc=$?
+  ( cd "$TMP" && exec "$ROOT/mini-harness" "$@" ) > "$OUT_FILE" 2>&1 || rc=$?
   RUN_RC=$rc
   LAST_OUT=$(cat "$OUT_FILE")
 }
@@ -94,7 +94,7 @@ run_stdin() { # $1 = input file, rest = harness args: the REPL fed from a
            # and lose RUN_RC — same pitfall #8)
   local in=$1; shift
   local rc=0
-  ( cd "$TMP" && exec "$ROOT/harness" "$@" ) < "$in" > "$OUT_FILE" 2>&1 || rc=$?
+  ( cd "$TMP" && exec "$ROOT/mini-harness" "$@" ) < "$in" > "$OUT_FILE" 2>&1 || rc=$?
   RUN_RC=$rc
   LAST_OUT=$(cat "$OUT_FILE")
 }
@@ -209,7 +209,7 @@ unset UI_MODE
 PTY_OUT=$TMP/pty.out
 rc=0
 printf 'n\n' | script -qec \
-  "SPINNER=0 $ROOT/harness --profile mocka 'TOOL: echo hi'" \
+  "SPINNER=0 $ROOT/mini-harness --profile mocka 'TOOL: echo hi'" \
   /dev/null > "$PTY_OUT" 2>&1 || rc=$?
 ok "$rc" 0 'S9 tty: exit 0 after declining the gate'
 contains "$(cat "$PTY_OUT")" 'refused] user did not approve' \
@@ -369,7 +369,7 @@ contains "$LAST_OUT" $'(mock thinking) considering the request briefly.\n\nmock-
 PTY_STREAM=$TMP/pty_stream.out
 rc=0
 script -qec \
-  "STREAM_MOCKA=1 SPINNER=0 $ROOT/harness --profile mocka 'stream spacing'" \
+  "STREAM_MOCKA=1 SPINNER=0 $ROOT/mini-harness --profile mocka 'stream spacing'" \
   /dev/null > "$PTY_STREAM" 2>&1 || rc=$?
 ok "$rc" 0 'S19 spacing: tty stream exit 0'
 # strip CR and ANSI SGR codes so the check is purely about line separation

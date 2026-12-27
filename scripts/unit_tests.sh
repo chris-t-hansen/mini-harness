@@ -39,7 +39,7 @@ source "$ROOT/lib/tags.sh"    # @file / @file:start-end tag expansion
 # --- syntax gate: every lib file and the entry point must parse ----------
 # (a half-applied edit once shipped an unquoted "(" inside a $'...' string;
 # sourcing the file in tests would crash, so check ALL files up front)
-for f in "$ROOT/harness" "$ROOT"/lib/*.sh; do
+for f in "$ROOT/mini-harness" "$ROOT"/lib/*.sh; do
   if bash -n "$f" 2>/dev/null; then
     pass=$(( pass + 1 ))
   else
@@ -47,7 +47,7 @@ for f in "$ROOT/harness" "$ROOT"/lib/*.sh; do
     printf 'FAIL: bash -n %s\n' "$f" >&2
   fi
 done
-log "ok: bash -n parses harness + $(ls "$ROOT"/lib/*.sh | wc -l) lib files"
+log "ok: bash -n parses mini-harness + $(ls "$ROOT"/lib/*.sh | wc -l) lib files"
 
 # --- parser ---------------------------------------------------------------
 r=$(parse_tool_call 'sure, running that now:

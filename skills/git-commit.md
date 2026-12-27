@@ -9,7 +9,7 @@
    writing:
    - `git status --short` for strays (temp files, .db, tool output)
    - `git diff` for accidental whitespace/mode churn
-3. .env, harness.db, favorites.txt, system_prompt.txt, sessions/ are
+3. .env, mini-harness.db, favorites.txt, system_prompt.txt, sessions/ are
    never committed. If they appear in `git status`, the ignore rules
    broke — fix that first.
 4. Message format: one-line summary in the imperative mood, blank line,

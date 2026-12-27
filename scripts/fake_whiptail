@@ -8,7 +8,7 @@
 #   - rc 0 = OK, 1 = Cancel, 255 = ESC
 # Symlink it onto PATH as `whiptail` and force UI_MODE=whiptail:
 #   mkdir -p bin && ln -s "$PWD/scripts/fake_whiptail" bin/whiptail
-#   PATH="$PWD/bin:$PATH" UI_MODE=whiptail ./harness ...
+#   PATH="$PWD/bin:$PATH" UI_MODE=whiptail ./mini-harness ...
 #
 # Scripted behavior (env):
 #   FAKE_WHIPTAIL_SCRIPT  comma list of outcomes, one consumed per call:

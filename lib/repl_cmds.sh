@@ -2,7 +2,7 @@
 # repl_cmds.sh — REPL-level commands built on the ui layer (step 10):
 # the profile picker, the session picker, model browsing, and the
 # /prompt, /key, /transcript commands. Split out of the entry point so
-# `harness` stays parse-and-dispatch only.
+# `mini-harness` stays parse-and-dispatch only.
 #
 # Contract notes:
 #   - pickers answer via stdout (callers wrap them in $()); all chatter

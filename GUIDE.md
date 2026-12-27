@@ -47,7 +47,7 @@ argument; both paths share the same function). Here is the exact journey:
 
 ```
  REPL / one-shot
-   │  harness: run_turn "$content"
+   │  mini-harness: run_turn "$content"
    ▼
  0. expand_file_tags   expand @file / @file:start-end tags into numbered
                        [attached file: ...] blocks (jailed, binary-guarded,
@@ -140,14 +140,14 @@ model or user text.
 ## File-by-file tour
 
 ```
-harness (≈350 lines)   entry point: arg parsing, usage, REPL loop, run_turn
-lib/*.sh               everything else, sourced in dependency order
-schema.sql             the 5 SQLite tables (idempotent, safe to re-run)
-skills/*.md            markdown skills (name/trigger header + checklist body)
-scripts/               the offline test world (mock server, doubles, suites)
+mini-harness (≈350 lines) entry point: arg parsing, usage, REPL loop, run_turn
+lib/*.sh                  everything else, sourced in dependency order
+schema.sql                the 5 SQLite tables (idempotent, safe to re-run)
+skills/*.md               markdown skills (name/trigger header + checklist body)
+scripts/                  the offline test world (mock server, doubles, suites)
 ```
 
-### harness — the entry point
+### mini-harness — the entry point
 
 `main()` parses flags, loads `.env`, initializes the DB, and then either
 runs one `run_turn` (one-shot) or `repl()` (the `> ` loop). The REPL is a
@@ -307,7 +307,7 @@ otherwise).
 
 ## The database
 
-Five tables in `harness.db` (schema.sql, WAL mode, idempotent):
+Five tables in `mini-harness.db` (schema.sql, WAL mode, idempotent):
 
 | table | one row per ... | the fields that matter |
 |---|---|---|
@@ -367,7 +367,7 @@ The whole system is testable with zero tokens and no network:
   extraction, retry math, `--diff`, and the ui layer against the double;
   plus a `bash -n` gate on every file (a half-applied edit once shipped a
   syntax error; the gate catches it before anything runs).
-- `scripts/e2e_tests.sh` — boots the mock, drives the real `./harness`
+- `scripts/e2e_tests.sh` — boots the mock, drives the real `./mini-harness`
   through piped one-shots and REPL-input files, and asserts on stdout and
   the DB. It also runs one scenario under a **real pty** via
   `script -qec` — that is how "Cancel on the approval gate in a tty logs
@@ -379,7 +379,7 @@ The whole system is testable with zero tokens and no network:
 |---|---|---|
 | `ENV_FILE` | `<repo>/.env` | profile file (gitignored) |
 | `WORKSPACE` | `.` | the path jail root for file tools |
-| `DB` | `<repo>/harness.db` | SQLite file (gitignored) |
+| `DB` | `<repo>/mini-harness.db` | SQLite file (gitignored) |
 | `TRANSCRIPT_DIR` | `<repo>/sessions` | per-session transcript.log (gitignored) |
 | `SYSTEM_PROMPT_FILE` | `<repo>/system_prompt.txt` | written by `/prompt` (gitignored) |
 | `FAVORITES_FILE` | `<repo>/favorites.txt` | `/fav` starred models (gitignored) |

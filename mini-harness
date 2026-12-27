@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# harness — a minimal AI coding agent in pure bash
+# mini-harness — a minimal AI coding agent in pure bash
 #
 # Build plan: AGENTS.md. Implements steps 0-10: layout, transport,
 # sessions, profiles, mid-session switching, sampling knobs, model
@@ -17,8 +17,8 @@ IFS=$'\n\t'
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 # --- tiny helpers (defined here, available to every sourced lib) ---------
-die() { printf 'harness: %s\n' "$*" >&2; exit 1; }
-log() { printf '[harness] %s\n' "$*" >&2; }
+die() { printf 'mini-harness: %s\n' "$*" >&2; exit 1; }
+log() { printf '[mini-harness] %s\n' "$*" >&2; }
 
 # shellcheck source=lib/config.sh
 source "$ROOT/lib/config.sh"
@@ -39,10 +39,10 @@ source "$ROOT/lib/repl_cmds.sh"
 
 usage() {
   cat <<'EOF'
-harness — a minimal AI coding agent in bash
+mini-harness — a minimal AI coding agent in bash
 
 Usage:
-  harness [flags] ["one-shot prompt"]     starts the REPL if no prompt is given
+  mini-harness [flags] ["one-shot prompt"]  starts the REPL if no prompt is given
 
 Flags:
   --new                 force a new session
@@ -298,7 +298,7 @@ main() {
   done
 
   load_env "${ENV_FILE:-$ROOT/.env}"
-  DB=${DB:-$ROOT/harness.db}
+  DB=${DB:-$ROOT/mini-harness.db}
   # after load_env so a .env value (or process env) wins over the default
   SYSTEM_PROMPT_FILE=${SYSTEM_PROMPT_FILE:-$ROOT/system_prompt.txt}
   if [[ -z ${WORKSPACE:-} ]]; then WORKSPACE=.; fi

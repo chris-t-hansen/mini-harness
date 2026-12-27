@@ -14,7 +14,7 @@ Rule zero: behavior is frozen. The suite is the contract.
    - hoist a copy-pasted constant into one variable
 3. One commit-sized step at a time; after each step run `bash -n` on
    the touched files plus the unit suite. Stop at the first red.
-4. Keep the file layout contract: `harness` stays the thin entry point;
+4. Keep the file layout contract: `mini-harness` stays the thin entry point;
    logic moves to `lib/*.sh`; nothing grows past ~200 lines.
 5. Do not "improve" output formats, prompts, or JSON keys while
    refactoring — string changes are behavior changes here.

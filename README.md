@@ -1,4 +1,4 @@
-# harness — a minimal AI coding agent in pure bash
+# mini-harness — a minimal AI coding agent in pure bash
 
 One entry-point script plus a handful of sourced libraries that talk to any
 OpenAI-compatible chat endpoint, execute tools, and keep the entire
@@ -29,7 +29,7 @@ plumbing. This project makes the plumbing the point:
 
 ## Features
 
-- REPL (`./harness`) and one-shot (`./harness "do thing"`) sharing one turn loop
+- REPL (`./mini-harness`) and one-shot (`./mini-harness "do thing"`) sharing one turn loop
 - `@file` and `@file:start-end` prompt tagging (works in both REPL and one-shot;
   jail-checked, binary-guarded, and budget-capped to `CONTEXT_LIMIT`)
 - Tools: `read_file`, `write_file`, `edit_file`, `bash_exec`, `use_skill`
@@ -88,8 +88,8 @@ vLLM accepts nearly everything.
 git clone https://github.com/chris-t-hansen/mini-harness.git && cd mini-harness
 cp .env.example .env
 $EDITOR .env           # set PROFILE and one BASE_URL_*/API_KEY_*/MODEL_* trio
-./harness "introduce yourself and list the tools you can use"
-./harness              # REPL mode
+./mini-harness "introduce yourself and list the tools you can use"
+./mini-harness              # REPL mode
 ```
 
 ### `.env` example
@@ -146,19 +146,19 @@ provider quirks like `max_tokens` are handled without code.
 ## Usage
 
 ```bash
-./harness "one-shot prompt"
-./harness "review @README.md"      # attach a workspace file directly
-./harness "check @lib/tags.sh:1-40" # attach a specific line slice (great for small models)
-./harness                          # interactive REPL (@file works here too)
-./harness --resume 12              # continue a session
-./harness --resume                 # pick from a menu
-./harness --replay 12              # print a transcript (thinking dimmed)
-./harness --profile openrouter "..." # one-shot on a specific profile
-./harness --sampling temp=0.7 --sampling top_k=40 "..."
-./harness --models qwen            # list the provider's models, favorites first
-./harness --yolo "..."             # skip the tool approval gate
-./harness --yolo --diff "..."      # + diff -u after every write/edit
-./harness --usage                  # token usage, every session
+./mini-harness "one-shot prompt"
+./mini-harness "review @README.md"      # attach a workspace file directly
+./mini-harness "check @lib/tags.sh:1-40" # attach a specific line slice (great for small models)
+./mini-harness                          # interactive REPL (@file works here too)
+./mini-harness --resume 12              # continue a session
+./mini-harness --resume                 # pick from a menu
+./mini-harness --replay 12              # print a transcript (thinking dimmed)
+./mini-harness --profile openrouter "..." # one-shot on a specific profile
+./mini-harness --sampling temp=0.7 --sampling top_k=40 "..."
+./mini-harness --models qwen            # list the provider's models, favorites first
+./mini-harness --yolo "..."             # skip the tool approval gate
+./mini-harness --yolo --diff "..."      # + diff -u after every write/edit
+./mini-harness --usage                  # token usage, every session
 ```
 
 REPL commands:
@@ -249,7 +249,7 @@ in `skills/` — no registration step.
 ## Project layout
 
 ```
-harness            entry point (arg parsing, REPL, turn loop)
+mini-harness       entry point (arg parsing, REPL, turn loop)
 lib/config.sh      .env loader, profiles, mid-session switching
 lib/tuning.sh      sampling knobs, model overrides, favorites
 lib/transport.sh   payload building, curl, 429/5xx backoff retries, response validation
@@ -278,7 +278,7 @@ scripts/e2e_tests.sh   offline end-to-end suite (retries, streaming, --diff, UI/
 A human-oriented tour of the whole codebase — what each file does and
 how a turn flows through them — is in [GUIDE.md](GUIDE.md).
 
-The database (`harness.db`) holds `sessions`, `messages` (with `thinking`
+The database (`mini-harness.db`) holds `sessions`, `messages` (with `thinking`
 and per-turn `model`), `tool_calls`, `api_calls` (raw requests/responses,
 tokens, latency), and `session_events`. A plain-text
 `sessions/<id>/transcript.log` is appended every turn as the human-readable
@@ -330,20 +330,20 @@ Run the two mocks and try it with zero tokens:
 ```bash
 python3 scripts/mock_llm.py --port 9371 --model mock-a-8b &
 python3 scripts/mock_llm.py --port 9372 --model mock-b-70b &
-./harness "hello"                          # one-shot
-./harness "TOOL: echo hi"                  # full tool loop: call, execute, reply
-./harness --yolo 'TOOL: {"name":"write_file","args":{"path":"demo.txt","content":"hi\n"}}'
-./harness --yolo --diff 'TOOL: {"name":"write_file","args":{"path":"demo.txt","content":"hi\n"}}'
-./harness --yolo 'TOOL: {"name":"use_skill","args":{"skill":"debug"}}'   # model loads a skill
-./harness "say PARAMS:"                    # reply echoes the request fields sent
-./harness --models                         # browse the mock catalog
-./harness --resume 1 --profile mockb "hi"    # mid-session switch
-./harness --replay 1                       # transcript with both models
+./mini-harness "hello"                          # one-shot
+./mini-harness "TOOL: echo hi"                  # full tool loop: call, execute, reply
+./mini-harness --yolo 'TOOL: {"name":"write_file","args":{"path":"demo.txt","content":"hi\n"}}'
+./mini-harness --yolo --diff 'TOOL: {"name":"write_file","args":{"path":"demo.txt","content":"hi\n"}}'
+./mini-harness --yolo 'TOOL: {"name":"use_skill","args":{"skill":"debug"}}'   # model loads a skill
+./mini-harness "say PARAMS:"                    # reply echoes the request fields sent
+./mini-harness --models                         # browse the mock catalog
+./mini-harness --resume 1 --profile mockb "hi"    # mid-session switch
+./mini-harness --replay 1                       # transcript with both models
 bash scripts/unit_tests.sh                 # parser/denylist/jail/retry/diff/ui units
 bash scripts/e2e_tests.sh                  # full offline e2e (retries, streaming, UI, pty)
 
 # whiptail dialogs without whiptail installed (the contract double):
 mkdir -p bin && ln -s "$PWD/scripts/fake_whiptail" bin/whiptail
 printf '/profile\nhello\n/exit\n' | PATH="$PWD/bin:$PATH" UI_MODE=whiptail \
-  ./harness --profile mocka
+  ./mini-harness --profile mocka
 ```
