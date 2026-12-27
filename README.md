@@ -33,9 +33,9 @@ plumbing. This project makes the plumbing the point:
 - `@file` and `@file:start-end` prompt tagging (works in both REPL and one-shot;
   jail-checked, binary-guarded, and budget-capped to `CONTEXT_LIMIT`)
 - Tools: `read_file`, `write_file`, `edit_file`, `bash_exec`, `use_skill`
-- Mid-session provider and model switching (`/model openrouter`, `/model local`)
+- Mid-session provider and model switching (`/profile openrouter`, `/profile local`)
 - Model discovery: `/models [substring]` with a favorites shortlist (`/fav`,
-  `/unfav`) and per-session model overrides (`/model <profile> <model-id>`)
+  `/unfav`) and per-session model overrides (`/profile <profile> <model-id>`)
 - Sampling controls per profile: temperature, top_p, top_k, top_a, min_p,
   frequency_penalty, repetition_penalty, presence_penalty, max_tokens —
   with a per-provider field-rename/drop map (`/sampling`, `--sampling k=v`)
@@ -48,7 +48,7 @@ plumbing. This project makes the plumbing the point:
   to the transcript
 - Spinner during network waits (tty-only, kill -0 loop; `SPINNER=0` off)
 - Optional SSE streaming per profile (`STREAM_<P>=1`): live deltas on a
-  tty, reconstructed responses for logging/`/cost` when piped
+  tty, reconstructed responses for logging/`/usage` when piped
 - Workspace path jail, command denylist, approval gate (`--yolo` to bypass)
 - Optional whiptail UI layer (`UI_MODE=auto|plain|whiptail`) for approvals
   (default-No, ESC shows the prospective diff), profile/session menus,
@@ -153,27 +153,27 @@ provider quirks like `max_tokens` are handled without code.
 ./harness --resume 12              # continue a session
 ./harness --resume                 # pick from a menu
 ./harness --replay 12              # print a transcript (thinking dimmed)
-./harness --model openrouter "..." # one-shot on a specific profile
+./harness --profile openrouter "..." # one-shot on a specific profile
 ./harness --sampling temp=0.7 --sampling top_k=40 "..."
 ./harness --models qwen            # list the provider's models, favorites first
 ./harness --yolo "..."             # skip the tool approval gate
 ./harness --yolo --diff "..."      # + diff -u after every write/edit
-./harness --cost                   # token usage, every session
+./harness --usage                  # token usage, every session
 ```
 
 REPL commands:
 
 | Command | Effect |
 |---|---|
-| `/model` | interactive profile/model picker, switches mid-session |
-| `/model <profile>` | switch provider+model immediately |
-| `/model <profile> <model-id>` | switch and use a specific model this session |
+| `/profile` | interactive profile/model picker, switches mid-session |
+| `/profile <profile>` | switch provider+model immediately |
+| `/profile <profile> <model-id>` | switch and use a specific model this session |
 | `/models [substring]` | browse the provider's catalog, favorites first |
 | `/fav <id>` / `/unfav <id>` | star / unstar a model for this profile |
 | `/sampling [key value]` | show or set sampling knobs (`off` unsets) |
 | `/skills` | list available skills |
 | `/use <skill>` | inject a skill's instructions into the next turn |
-| `/cost [all]` | token usage for this session (or every session) |
+| `/usage [all]` | token usage for this session (or every session) |
 | `/prompt` | edit the system-prompt persona (saved to `SYSTEM_PROMPT_FILE`; skills + tool protocol are always re-appended) |
 | `/key` | enter the current profile's API key (hidden input; live for the session, optionally saved to `.env`) |
 | `/transcript` | view this session's `transcript.log` (tailbox when dialogs are on) |
@@ -184,7 +184,7 @@ REPL commands:
 Start on a local model, hit a task it handles badly, and switch:
 
 ```
-› /model openrouter
+› /profile openrouter
 [switched: local -> openrouter, model qwen/qwen3-8b]
 › now refactor the function you just read
 ```
@@ -320,7 +320,7 @@ maps, model discovery with favorites (`/models`, `/fav`, `--models`),
 (`read_file`/`write_file`/`edit_file`) with the workspace path jail and
 approval gate, `@file` prompt tagging, reasoning-trace capture from three
 provider conventions, a plain-text `transcript.log` per session, a token cost
-report (`/cost`, `--cost`), 429/5xx backoff retries with `Retry-After`
+report (`/usage`, `--usage`), 429/5xx backoff retries with `Retry-After`
 honored, `--diff` mode, the tty spinner, SSE streaming (`STREAM_<P>=1`), and
 the whiptail modal layer (`UI_MODE`, dialog approvals with ESC diff
 escalation, `/prompt`, `/key`, `/transcript`).
@@ -337,13 +337,13 @@ python3 scripts/mock_llm.py --port 9372 --model mock-b-70b &
 ./harness --yolo 'TOOL: {"name":"use_skill","args":{"skill":"debug"}}'   # model loads a skill
 ./harness "say PARAMS:"                    # reply echoes the request fields sent
 ./harness --models                         # browse the mock catalog
-./harness --resume 1 --model mockb "hi"    # mid-session switch
+./harness --resume 1 --profile mockb "hi"    # mid-session switch
 ./harness --replay 1                       # transcript with both models
 bash scripts/unit_tests.sh                 # parser/denylist/jail/retry/diff/ui units
 bash scripts/e2e_tests.sh                  # full offline e2e (retries, streaming, UI, pty)
 
 # whiptail dialogs without whiptail installed (the contract double):
 mkdir -p bin && ln -s "$PWD/scripts/fake_whiptail" bin/whiptail
-printf '/model\nhello\n/exit\n' | PATH="$PWD/bin:$PATH" UI_MODE=whiptail \
-  ./harness --model mocka
+printf '/profile\nhello\n/exit\n' | PATH="$PWD/bin:$PATH" UI_MODE=whiptail \
+  ./harness --profile mocka
 ```

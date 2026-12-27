@@ -89,7 +89,7 @@ argument; both paths share the same function). Here is the exact journey:
 
 The loop in step 11 is the entire agent. There is no scheduler: the turn
 function is simply applied to its own output, and every iteration rebuilds
-the payload from SQLite — which is what makes a mid-turn `/model` switch,
+the payload from SQLite — which is what makes a mid-turn `/profile` switch,
 a resume, or a context re-trim "just work".
 
 ## The tool protocol
@@ -206,7 +206,7 @@ stdout is a tty (with a blank line between dimmed thinking and the reply,
 matching non-streaming output), and then reconstructs the *non-streaming*
 response shape (merging `reasoning_content` conditionally so empty reasoning
 never emits jq `empty` and collapses `choices` to `[]`) so that db logging,
-`/cost`, and thinking extraction never learn that streaming happened.
+`/usage`, and thinking extraction never learn that streaming happened.
 
 ### lib/tools.sh + lib/files.sh + lib/edit.sh — the tool loop
 
@@ -340,7 +340,7 @@ EXTRA_LOCAL={"max_tokens":4096}     # merged last: the escape hatch
 ```
 
 A second profile is just another `BASE_URL_<NAME>` block.
-`/model openrouter` mid-session re-points everything and re-trims the
+`/profile openrouter` mid-session re-points everything and re-trims the
 context to the new limit on the next turn; the switch is recorded in
 `session_events` and visible in `--replay`.
 

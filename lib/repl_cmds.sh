@@ -11,7 +11,7 @@
 
 # --- pickers ----------------------------------------------------------------
 
-pick_profile() { # /model with no args: a menu (dialog or numbered list)
+pick_profile() { # /profile with no args: a menu (dialog or numbered list)
                # that feeds switch_profile. Cancel is a no-op (rc 0).
   local -a opts items=()
   mapfile -t opts < <(profile_list)
@@ -74,7 +74,7 @@ models_browse() { # $1 = optional substring filter; lists favorites first
     if (( starred )); then out_f+=("* $m"); else out_o+=("  $m"); fi
   done
   # favorites the provider did NOT list (hidden/renamed ids) still matter:
-  # show them too so /model <profile> <id> can switch to them
+  # show them too so /profile <profile> <id> can switch to them
   for f in "${favs[@]:-}"; do
     if [[ -n $f && -z ${seen[$f]:-} ]] && { [[ -z $filter ]] || [[ $f == *"$filter"* ]]; }; then
       out_f+=("* $f (not listed)")
@@ -93,7 +93,7 @@ models_browse() { # $1 = optional substring filter; lists favorites first
       if [[ -n $pick ]]; then model_set "$pick"; fi
     fi
   else
-    printf 'switch now: /model %s <id>  |  star it: /fav <id>\n' "$PROFILE"
+    printf 'switch now: /profile %s <id>  |  star it: /fav <id>\n' "$PROFILE"
   fi
   return 0
 }
@@ -168,7 +168,7 @@ set_api_key() { # /key — hidden entry of the CURRENT profile's API key.
     return 0
   fi
   if [[ -z $key ]]; then log 'empty key — nothing changed'; return 0; fi
-  # live for the rest of this session; API_KEY_<P> too, or a /model switch
+  # live for the rest of this session; API_KEY_<P> too, or a /profile switch
   # (which re-runs apply_profile) would silently revert it. Kept unexported
   # so bash_exec children do not inherit it.
   API_KEY=$key

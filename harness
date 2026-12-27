@@ -47,13 +47,13 @@ Usage:
 Flags:
   --new                 force a new session
   --resume [ID]         resume a session (interactive picker if no ID)
-  --model PROFILE       start on PROFILE (case-insensitive, e.g. --model openrouter)
+  --profile PROFILE     start on PROFILE (case-insensitive, e.g. --profile openrouter)
   --sampling KEY=VALUE  set a sampling knob, repeatable
                         (temp top_p top_k top_a min_p freq_penalty
                         rep_penalty pres_penalty max_tokens; e.g. --sampling temp=0.7)
   --models [SUBSTRING]  list the provider's models (favorites first) and exit
   --replay ID           print the transcript of session ID and exit
-  --cost [ID]           token usage report (one session, or all)
+  --usage [ID]          token usage report (one session, or all)
   --yolo                auto-approve every tool call (skip the approval
                         gate; hard refusals like the path jail still apply)
   --diff                after write_file/edit_file, show and log a
@@ -62,12 +62,12 @@ Flags:
 
 REPL commands:
   /help /exit /new /resume [id]
-  /model [profile [model-id]]   switch provider, optionally to a specific model
+  /profile [profile [model-id]] switch provider, optionally to a specific model
   /models [substring]           browse the provider's catalog (favorites first)
   /fav <model-id> /unfav <model-id>
   /sampling [key value]         show or set knobs (value "off" unsets)
   /skills /use <skill>
-  /cost [all]           token usage for this session (or every session)
+  /usage [all]          token usage for this session (or every session)
   /prompt               edit the system prompt persona (saved to
                         SYSTEM_PROMPT_FILE; skills+tool protocol stay dynamic)
   /key                  enter the current profile's API key (hidden input;
@@ -195,21 +195,21 @@ repl() {
       /new)         session_new 'untitled'; log "new session $SID" ;;
       /resume)
         if id=$(prompt_pick_session); then session_load "$id"; else session_new 'untitled'; fi ;;
-      /model)
+      /profile)
         pick_profile || true ;;
-      /model\ *)
-        # "/model <profile>" switches profiles; "/model <profile> <model-id>"
+      /profile\ *)
+        # "/profile <profile>" switches profiles; "/profile <profile> <model-id>"
         # also overrides the model for this session (handy with /favorites).
         # NOTE: IFS=' ' as a *prefix* to read only. A `local IFS=' '` here
         # would leak into every helper called below and break unquoted
         # $() word-splitting (newlines stop being separators).
         local rest_m parts_m
-        rest_m=${line#/model }
+        rest_m=${line#/profile }
         IFS=' ' read -r -a parts_m <<<"$rest_m"
         case ${#parts_m[@]} in
           1) switch_profile "${parts_m[0]}" || true ;;
           2) if switch_profile "${parts_m[0]}"; then model_set "${parts_m[1]}"; fi ;;
-          *) log 'usage: /model [profile [model-id]]' ;;
+          *) log 'usage: /profile [profile [model-id]]' ;;
         esac ;;
       /models)
         models_browse '' || true ;;
@@ -233,9 +233,9 @@ repl() {
         else
           log "unknown sampling key: $sk (keys: temp top_p top_k top_a min_p freq_penalty rep_penalty pres_penalty max_tokens)"
         fi ;;
-      /cost)
+      /usage)
         cost_report "$SID" ;;
-      /cost\ all)
+      /usage\ all)
         cost_report '' ;;
       /skills)
         local idx; idx=$(skills_index)
@@ -273,15 +273,15 @@ main() {
       --new)     : ;; # one-shot/REPL already start fresh unless --resume
       --yolo)    YOLO=1 ;;
       --diff)    DIFF=1 ;;
-      --model)
-        [[ -n ${2:-} ]] || die '--model needs a profile name'
+      --profile)
+        [[ -n ${2:-} ]] || die '--profile needs a profile name'
         profile_arg=${2^^}; shift ;;
       --sampling)
         [[ ${2:-} == *=* ]] || die '--sampling needs KEY=VALUE (e.g. --sampling temp=0.7)'
         sampling_args+=("$2"); shift ;;
       --models)
         want_models=1 ;;
-      --cost)
+      --usage)
         want_cost=1
         if [[ ${2:-} =~ ^[0-9]+$ ]]; then cost_id=$2; shift; fi ;;
       --replay)
@@ -304,9 +304,9 @@ main() {
   if [[ -z ${WORKSPACE:-} ]]; then WORKSPACE=.; fi
   [[ $WORKSPACE == /* ]] || WORKSPACE=$(realpath -m -- "$PWD/$WORKSPACE")
 
-  # --replay/--cost are pure local-DB reports: no provider profile needed
+  # --replay/--usage are pure local-DB reports: no provider profile needed
   if [[ -z ${PROFILE:-} && -z $profile_arg && $want_replay -eq 0 && $want_cost -eq 0 ]]; then
-    die 'no PROFILE: set it in .env or pass --model <profile>'
+    die 'no PROFILE: set it in .env or pass --profile <profile>'
   fi
   if [[ -n ${PROFILE:-} ]]; then apply_profile "$PROFILE"; fi
   # --sampling is applied after the profile so it overrides .env knobs
@@ -343,7 +343,7 @@ main() {
   fi
   if [[ -n $profile_arg ]]; then
     if [[ -n ${SID:-} ]]; then
-      # explicit --model on an existing session is a logged switch
+      # explicit --profile on an existing session is a logged switch
       # (updates the session row and session_events, not just the env)
       if [[ $PROFILE != "$profile_arg" ]]; then
         switch_profile "$profile_arg"

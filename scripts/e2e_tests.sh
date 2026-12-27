@@ -13,7 +13,7 @@
 #     script(1) where Cancel on the approval gate logs a denial and the
 #     session continues; and the dialog paths driven by the
 #     scripts/fake_whiptail contract double (UI_MODE=whiptail):
-#     approve/deny/ESC-escalation, the /model menu, /prompt, /key
+#     approve/deny/ESC-escalation, the /profile menu, /prompt, /key
 #
 # Usage: bash scripts/e2e_tests.sh   (exits non-zero on any failure)
 set -euo pipefail
@@ -209,7 +209,7 @@ unset UI_MODE
 PTY_OUT=$TMP/pty.out
 rc=0
 printf 'n\n' | script -qec \
-  "SPINNER=0 $ROOT/harness --model mocka 'TOOL: echo hi'" \
+  "SPINNER=0 $ROOT/harness --profile mocka 'TOOL: echo hi'" \
   /dev/null > "$PTY_OUT" 2>&1 || rc=$?
 ok "$rc" 0 'S9 tty: exit 0 after declining the gate'
 contains "$(cat "$PTY_OUT")" 'refused] user did not approve' \
@@ -271,11 +271,11 @@ ok "$(sqlite3 "$DB" "SELECT count(*) FROM tool_calls WHERE session_id=$s AND nam
    '1' 'S12 esc: write audited as approved'
 unset FAKE_WHIPTAIL_SCRIPT
 
-# S13: /model menu -> profile switch, next request carries the new model
+# S13: /profile menu -> profile switch, next request carries the new model
 fwreset
 export FAKE_WHIPTAIL_ANSWER=MOCKB
-printf '/model\nhello-after-switch\n/exit\n' > "$TMP/in.txt"
-run_stdin "$TMP/in.txt" --model mocka
+printf '/profile\nhello-after-switch\n/exit\n' > "$TMP/in.txt"
+run_stdin "$TMP/in.txt" --profile mocka
 ok "$RUN_RC" 0 'S13 menu: REPL turn, exit 0'
 contains "$LAST_OUT" 'switched: MOCKA -> MOCKB' 'S13 menu: profile switched via menu'
 contains "$LAST_OUT" 'hello-after-switch' 'S13 menu: turn ran after the switch'
@@ -293,7 +293,7 @@ export SYSTEM_PROMPT_FILE=$TMP/system_prompt.txt
 fwreset
 export FAKE_WHIPTAIL_ANSWER='You are a terse pirate.'
 printf '/prompt\nahoy\n/exit\n' > "$TMP/in.txt"
-run_stdin "$TMP/in.txt" --model mocka
+run_stdin "$TMP/in.txt" --profile mocka
 ok "$RUN_RC" 0 'S14 prompt: REPL turn, exit 0'
 contains "$(cat "$TMP/system_prompt.txt")" 'pirate' 'S14 prompt: persona saved to file'
 s=$(sid)
@@ -307,7 +307,7 @@ unset FAKE_WHIPTAIL_ANSWER SYSTEM_PROMPT_FILE
 fwreset
 export FAKE_WHIPTAIL_ANSWER=sekret
 printf '/key\nhello\n/exit\n' > "$TMP/in.txt"
-run_stdin "$TMP/in.txt" --model mockc
+run_stdin "$TMP/in.txt" --profile mockc
 ok "$RUN_RC" 0 'S15 key: REPL turn, exit 0'
 contains "$LAST_OUT" 'auth=yes' 'S15 key: Authorization header now sent (mock says auth=yes)'
 contains "$(cat "$TMP/.env")" 'API_KEY_MOCKC=sekret' 'S15 key: persisted to .env'
@@ -341,7 +341,7 @@ ok "$(sqlite3 "$DB" "SELECT count(*) FROM messages WHERE session_id=$s;")" \
 
 # --- S17: REPL survives API failure without stacking orphaned user rows -----
 printf 'FAIL: now\nafter failure\n/exit\n' > "$TMP/in.txt"
-run_stdin "$TMP/in.txt" --model mocka
+run_stdin "$TMP/in.txt" --profile mocka
 ok "$RUN_RC" 0 'S17 repl-recover: REPL stayed alive and exited 0'
 contains "$LAST_OUT" 'HTTP 500' 'S17 repl-recover: error logged for failed turn'
 contains "$LAST_OUT" 'mock-reply from mock-a-8b (auth=yes): after failure' \
@@ -369,7 +369,7 @@ contains "$LAST_OUT" $'(mock thinking) considering the request briefly.\n\nmock-
 PTY_STREAM=$TMP/pty_stream.out
 rc=0
 script -qec \
-  "STREAM_MOCKA=1 SPINNER=0 $ROOT/harness --model mocka 'stream spacing'" \
+  "STREAM_MOCKA=1 SPINNER=0 $ROOT/harness --profile mocka 'stream spacing'" \
   /dev/null > "$PTY_STREAM" 2>&1 || rc=$?
 ok "$rc" 0 'S19 spacing: tty stream exit 0'
 # strip CR and ANSI SGR codes so the check is purely about line separation

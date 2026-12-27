@@ -6,7 +6,7 @@
 # it off — the escape hatch stays final). Deltas are printed live ONLY
 # when stdout is a tty, so piped one-shot output stays clean; run_turn
 # then prints the reply the normal way. RESP_JSON is reconstructed in
-# the non-streaming response shape, so db logging, /cost, and
+# the non-streaming response shape, so db logging, /usage, and
 # extract_thinking all work without knowing streaming happened.
 
 sse_chat() { # $@ = shared curl args from api_chat, ending in the URL.
