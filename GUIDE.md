@@ -59,7 +59,9 @@ argument; both paths share the same function). Here is the exact journey:
  4. api_chat           {model, messages} * sampling knobs * EXTRA_<P>
                        ── curl ──▶ provider
                        429/5xx → backoff retry (Retry-After honored),
-                       every attempt audited in api_calls
+                       every attempt (including curl failures, status=0)
+                       audited in api_calls; on round-0 failure, msg_delete
+                       rolls back the unanswered user row and REPL stays alive
    │
    ▼ reply arrives (or SSE deltas were already printed live)
  5. extract_thinking   normalize the reasoning trace from three provider
@@ -177,8 +179,12 @@ to `""` to drop it), `model_set` (per-session model override + event), and
 final escape hatch. Then curl, wrapped in the retry loop: 429/5xx are
 retried up to `MAX_API_RETRIES` extra times; a numeric `Retry-After`
 header wins over the exponential curve; both are capped by
-`BACKOFF_MAX_MS`; every attempt — retried, exhausted, or fatal — is
-audited in `api_calls` plus an `api_retry` session event.
+`BACKOFF_MAX_MS`; every attempt — retried, exhausted, malformed, or curl
+failure/timeout (`http_status=0` with `curl_exit` in `response_json`) — is
+audited in `api_calls` plus an `api_retry` session event. On failure,
+`api_chat` logs and returns `1` so the REPL stays alive (rolling back an
+unanswered round-0 user row via `msg_delete`) while one-shot mode still
+exits non-zero.
 `extract_thinking` normalizes reasoning traces (`.reasoning_content`,
 `.reasoning`, or inline `<think>` tags) in exactly one place.
 `fetch_models` is the advisory `/models` catalog read.
@@ -190,27 +196,31 @@ spinner would corrupt), draws a `\r`-refreshed line on a tty only, and
 uses a *rc-file* to smuggle the exit code out of a background job
 (`kill -0` succeeds on zombies — pitfall #18). `sse_chat` parses SSE
 `data:` lines with `read ... || [[ -n $line ]]` (curl's `-w` trailer has
-no trailing newline — pitfall #19), prints deltas live only when stdout
-is a tty, and then reconstructs the *non-streaming* response shape so
-that db logging, `/cost`, and thinking extraction never learn that
-streaming happened.
+no trailing newline — pitfall #19), captures both `delta.reasoning_content`
+and `delta.reasoning` (Ollama/OpenRouter), prints deltas live only when
+stdout is a tty, and then reconstructs the *non-streaming* response shape
+(merging `reasoning_content` conditionally so empty reasoning never emits
+jq `empty` and collapses `choices` to `[]`) so that db logging, `/cost`,
+and thinking extraction never learn that streaming happened.
 
 ### lib/tools.sh + lib/files.sh + lib/edit.sh — the tool loop
 
 `tools.sh` owns the protocol: `parse_tool_call` (fence extraction),
 `dispatch_tool` (the static `case` — never a name-to-function eval), the
-approval gate, the denylist, and `bash_exec` plus `jail()`, the path
-resolver every file tool shares. `files.sh` and `edit.sh` are the file
-trio, split out at step 11 when tools.sh outgrew the ~200-line budget:
-read_file (ungated, binary-guarded), write_file (overwrite guard —
-existing bytes are sacred without `--yolo`/`ALLOW_OVERWRITE`), and
-edit_file (literal find/replace with a match count and a diff receipt).
-Order matters: both are sourced after `tools.sh` because they call its
-helpers.
+approval gate, the denylist, and `bash_exec` (which reports
+`(succeeded, no output)` when `rc=0` with empty stdout/stderr so small
+models don't doubt silent commands) plus `jail()`, the path resolver every
+file tool shares. `files.sh` and `edit.sh` are the file trio, split out at
+step 11 when tools.sh outgrew the ~200-line budget: read_file (ungated,
+binary-guarded), write_file (overwrite guard — existing bytes are sacred
+without `--yolo`/`ALLOW_OVERWRITE`), and edit_file (pure-bash literal
+single- or multi-line find/replace with an accurate match count and an
+`a/<path>` / `b/<path>` labeled diff receipt). Order matters: both are
+sourced after `tools.sh` because they call its helpers.
 
 ### lib/db.sh — the single source of truth
 
-`session_new` / `session_load` / `sessions_list`, `msg_add`,
+`session_new` / `session_load` / `sessions_list`, `msg_add` / `msg_delete`,
 `tool_call_start`/`tool_call_finish` (the audit row is written BEFORE
 execution — a crash mid-tool still leaves a trail), and the two stars:
 `build_context_json` (rebuild + trim against the current profile's
@@ -288,7 +298,7 @@ Five tables in `harness.db` (schema.sql, WAL mode, idempotent):
 | `sessions` | conversation | `current_profile/model/base_url` (updated on every switch), `title`, `cwd` |
 | `messages` | message (user, assistant, or tool result as user text) | `content`, `thinking` (stored, never sent back), `model` per turn |
 | `tool_calls` | tool invocation, **written before execution** | `args_json`, `result`, `exit_code`, `duration_ms`, `approved` (0 = refused/denied — refusals are audited too) |
-| `api_calls` | wire request, **including every failed retry attempt** | `request_json`, `response_json` (raw), `http_status`, tokens, `latency_ms` |
+| `api_calls` | wire request, **including every failed retry and curl failure (`http_status=0`)** | `request_json`, `response_json` (raw), `http_status`, tokens, `latency_ms` |
 | `session_events` | noteworthy fact | kinds: `session_start`, `profile_switch`, `model_switch`, `sampling_change`, `api_retry`, `prompt_edit`, `api_key_set` |
 
 Two ground rules hold everywhere: the DB is the source of truth for
@@ -328,8 +338,10 @@ The whole system is testable with zero tokens and no network:
   `PARAMS:` echoes every non-messages request field (so tests can prove
   what the merge actually sent); `FAIL:` returns 500;
   `RETRY: 2 then succeed` fails twice with 429 + `Retry-After: 1`;
-  `RETRY5:` does 500s without a header. Every reply carries a
-  `reasoning_content`; `stream:true` gets real SSE chunks.
+  `RETRY5:` does 500s without a header; `NOREASON:` omits reasoning from
+  SSE chunks and `REASON_ALT:` uses Ollama/OpenRouter's `delta.reasoning`.
+  Otherwise every reply carries `reasoning_content`, and `stream:true` gets
+  real SSE chunks.
 - `scripts/fake_whiptail` — a contract double for whiptail (box → stdout,
   answer → stderr, rc 0/1/255), scripted with `FAKE_WHIPTAIL_SCRIPT=esc,ok`
   sequences and `FAKE_WHIPTAIL_ANSWER`, logging each call to
@@ -379,8 +391,11 @@ likely to bite again: `$()` eats *all* trailing newlines (use the
 in a subshell (variables vanish), a `local x=$(cmd)` hides the exit
 code, whiptail Cancel is a set -e death without rc isolation, and
 `read -r a b` does not split on spaces when `IFS=$'\n\t'` (scope a
-one-shot `IFS=' '` prefix instead). Every one of these was found by a
-test, not by review.
+one-shot `IFS=' '` prefix instead), and `{k: ($v | select(. != ""))}` in
+jq emits `empty` and drops the whole enclosing object when `$v` is empty
+(merge optional keys conditionally with `+ (if ... then {...} else {} end)`
+instead). Every one of these was found by a test or a live run, not by
+review.
 
 ## What to try next
 

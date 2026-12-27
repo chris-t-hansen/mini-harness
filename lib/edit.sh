@@ -48,9 +48,14 @@ tool_edit_file() { # $1 = call JSON, $2 = assistant message id. Literal
   content=$(cat "$p"; printf x)
   content=${content%x}
 
-  # occurrence count (grep -o, one match per line; a multi-line find
-  # cannot match and counts 0 — the error message then says so)
-  count=$(grep -oF -- "$find" <<<"$content" | wc -l || true)
+  # literal occurrence count (works for both single-line and multi-line $find;
+  # grep -oF treats each newline in $find as a separate pattern and miscounts)
+  local rem=$content
+  count=0
+  while [[ $rem == *"$find"* ]]; do
+    count=$(( count + 1 ))
+    rem=${rem#*"$find"}
+  done
   if (( count == 0 )); then
     nlines=$(printf '%s' "$content" | awk 'END{print NR}')
     printf '[tool edit_file error] string not found (0 matches) in %s (%d lines). Use read_file first and copy the text exactly, whitespace included.\n' \
@@ -71,7 +76,8 @@ tool_edit_file() { # $1 = call JSON, $2 = assistant message id. Literal
 
   # the diff is the receipt: one changed line must show up as exactly
   # one -/+ pair (diff exits 1 on differences — keep it from tripping set -e)
-  diff=$(diff -u <(printf '%s' "$content") <(printf '%s' "$new") || true)
+  diff=$(diff -u --label "a/$path" --label "b/$path" \
+         <(printf '%s' "$content") <(printf '%s' "$new") || true)
   diff=${diff:0:MAX_BYTES}
 
   # approval details for the dialog gate (plain mode never creates them)

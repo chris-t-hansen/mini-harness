@@ -215,6 +215,15 @@ printf 'end' > "$WORKSPACE/f.txt"
 dispatch_tool '{"name":"edit_file","args":{"path":"f.txt","find":"end","replace":"END"}}' "$mid" >/dev/null
 ok "$(cat "$WORKSPACE/f.txt"; printf x)" 'ENDx' 'edit_file: file without trailing newline stays that way'
 
+# multi-line find: 1 match (not N lines), labeled diff, non-contiguous rejected
+printf 'line1\nline2\nline3\nline4\n' > "$WORKSPACE/ml.txt"
+out=$(dispatch_tool '{"name":"edit_file","args":{"path":"ml.txt","find":"line2\nline3","replace":"LINE2\nLINE3"}}' "$mid")
+contains "$out" 'replaced 1 of 1 match' 'edit_file: multi-line find counts as 1 match'
+contains "$out" '--- a/ml.txt' 'edit_file: diff header uses a/<path> label'
+contains "$out" '+++ b/ml.txt' 'edit_file: diff header uses b/<path> label'
+out=$(dispatch_tool '{"name":"edit_file","args":{"path":"ml.txt","find":"line1\nline4","replace":"X"}}' "$mid")
+contains "$out" 'string not found (0 matches)' 'edit_file: non-contiguous multi-line find rejected'
+
 # --- use_skill (needs $ROOT/skills, $DB, $SID from above) -----------------
 out=$(dispatch_tool '{"name":"use_skill","args":{}}' "$mid")
 contains "$out" 'missing args.skill' 'use_skill: missing arg self-corrects'
