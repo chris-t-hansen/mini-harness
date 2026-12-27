@@ -293,7 +293,7 @@ lib/tags.sh        @file / @file:start-end prompt tagging (jailed, budget-capped
 lib/skills.sh      skills index, rendering, use_skill
 lib/db.sh          schema, inserts, payload rebuild, context trimmer
 lib/prompt.sh      system prompt assembly, skills index injection
-lib/ui.sh          UI_MODE detection, geometry, tty checks
+lib/ui.sh          UI_MODE detection, geometry, tty checks, startup banner, prompt status
 lib/widgets.sh     the seven dialog widgets + plain fallbacks
 lib/repl_cmds.sh   REPL commands: pickers, /models, /prompt, /key, /transcript
 schema.sql         SQLite schema
@@ -336,6 +336,11 @@ definition-of-done checks per step, and an offline mock server so transport
 work costs zero tokens — is in [AGENTS.md](AGENTS.md). It is written to be
 followable by a human or an AI agent, in order, without further design
 decisions.
+
+Candidate ideas for future improvements (especially for educational clarity
+and running smoothly on 2B–4B local models) are tracked in
+[FOLLOWUP.md](FOLLOWUP.md) as proposals for consideration — keeping
+[AGENTS.md](AGENTS.md) focused on what is already built and verified.
 
 ## Status
 
