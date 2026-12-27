@@ -51,16 +51,11 @@ Tools (args are a JSON object; paths are workspace-relative):
 - edit_file {\"path\",\"find\",\"replace\"} — replace literal text (first occurrence; add \"replace_all\":true for every match); returns a diff
 - use_skill {\"skill\"} — load a skill body from the index above; it arrives as your next message prefixed [skill: name] — follow it for the rest of the task
 
-Rules: one tool call per turn; the JSON object goes on a single line inside the fence; only these tools exist: $(printf '%s ' "${TOOL_WHITELIST[@]}"). The result comes back as the next user message, formatted:
-
-[tool bash_exec rc=0]
-<combined stdout>
--- stderr --
-<stderr>
-
-Mutating tools (bash_exec, write_file, edit_file) need the user's approval. A refusal looks like [tool bash_exec refused] ... — never retry the identical call: explain what you want and let the user decide.
-
-Use the tools instead of guessing file contents or command output. When you have the answer, reply in plain text with no tool block."
+Rules:
+- Emit at most one \`\`\`tool block per turn, with the JSON object on a single line, and STOP immediately after the closing \`\`\`. Never write, guess, or simulate tool output yourself — the harness runs the tool and sends the real result in the next user message.
+- Only these tools exist: $(printf '%s ' "${TOOL_WHITELIST[@]}").
+- Mutating tools (bash_exec, write_file, edit_file) need the user's approval. A refusal looks like [tool bash_exec refused] ... — never retry the identical call: explain what you want and let the user decide.
+- Use the tools instead of guessing file contents or command output. Once you receive the tool result and have the answer, reply concisely in plain text — do NOT echo [tool ...] headers or wrap your final answer in a fake tool or bash block."
 
   p+=$'\n\nCurrent provider profile: '"$PROFILE"$' | model: '"$MODEL"'.'
   printf '%s' "$p"

@@ -99,14 +99,20 @@ EOF
 # limit. Every iteration rebuilds the payload from SQLite: the loop is just
 # run_turn applied to its own output.
 run_turn() { # $1 = user text
-  local content=$1 ctx payload reply thinking call mid result rounds=0 nblocks
-  msg_add "$SID" user "$content" '' '' >/dev/null
+  local content=$1 ctx payload reply thinking call user_mid mid result rounds=0 nblocks
+  user_mid=$(msg_add "$SID" user "$content" '' '')
   transcript_append "$SID" user "$content" '' ''
 
   while :; do
     ctx=$(build_context_json "$SID")          # rebuilt from SQLite every turn:
     payload=$(messages_payload "$ctx")        #   this is what makes switching,
-    api_chat "$payload"                       #   resume and trimming one mechanism.
+    if ! api_chat "$payload"; then            #   resume and trimming one mechanism.
+      if (( rounds == 0 )); then
+        msg_delete "$user_mid"
+      fi
+      transcript_append "$SID" error "request failed (status=${API_STATUS:-0}, ${API_LATENCY_MS:-0}ms)" '' ''
+      return 1
+    fi
 
     reply=$(jq -r '.choices[0].message.content // ""' <<<"$RESP_JSON")
     # reasoning traces: normalized in ONE place (lib/transport.sh),
@@ -243,7 +249,7 @@ repl() {
           content="$SKILL_PENDING"$'\n\n'"$line"
           SKILL_PENDING=''
         fi
-        run_turn "$content" ;;
+        run_turn "$content" || true ;;
     esac
   done
 }

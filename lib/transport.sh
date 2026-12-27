@@ -97,8 +97,15 @@ api_chat() { # $1 = messages JSON array
     if [[ ${STREAM:-0} == 1 ]]; then
       # lib/stream.sh: live deltas on a tty; RESP_JSON reconstructed in
       # the non-streaming shape; API_STATUS / API_LATENCY_MS set
-      sse_chat "${args[@]}" "$BASE_URL/chat/completions"
+      rc=0
+      sse_chat "${args[@]}" "$BASE_URL/chat/completions" || rc=$?
       body=${RESP_JSON:-}
+      if (( rc )); then
+        if [[ -n ${DB:-} && -n ${SID:-} ]]; then audit_failed_attempt; fi
+        rm -f "$tmp" "$hdrs"
+        log "request failed (curl exit $rc) talking to $BASE_URL"
+        return 1
+      fi
     else
       rc=0
       curl_spin "$MODEL" "${args[@]}" "$BASE_URL/chat/completions" || rc=$?
@@ -107,8 +114,14 @@ api_chat() { # $1 = messages JSON array
       # curl's own stderr only surfaces AFTER the spinner is erased
       if [[ -n $errtxt ]]; then printf '%s\n' "$errtxt" >&2; fi
       if (( rc )); then
+        API_STATUS=0
+        API_LATENCY_MS=$CURL_MS
+        body=$(jq -nc --argjson rc "$rc" --arg err "$errtxt" \
+          '{error: "curl failed", curl_exit: $rc, stderr: $err}')
+        if [[ -n ${DB:-} && -n ${SID:-} ]]; then audit_failed_attempt; fi
         rm -f "$tmp" "$hdrs"
-        die "request failed (curl exit $rc) talking to $BASE_URL"
+        log "request failed (curl exit $rc) talking to $BASE_URL"
+        return 1
       fi
       status=${body##*$'\n'}
       body=${body%$'\n'$status}
@@ -123,7 +136,9 @@ api_chat() { # $1 = messages JSON array
       rm -f "$tmp" "$hdrs"
       # a hard, readable error beats a cryptic jq failure three steps later
       if ! jq -e '.choices[0].message.content' <<<"$RESP_JSON" > /dev/null 2>&1; then
-        die "malformed response from $BASE_URL: $(head -c 300 <<<"$RESP_JSON")"
+        if [[ -n ${DB:-} && -n ${SID:-} ]]; then audit_failed_attempt; fi
+        log "malformed response from $BASE_URL: $(head -c 300 <<<"$RESP_JSON")"
+        return 1
       fi
       return 0
     fi
@@ -144,9 +159,11 @@ api_chat() { # $1 = messages JSON array
     fi
     rm -f "$tmp" "$hdrs"
     if [[ -z $body ]]; then
-      die "HTTP $API_STATUS from $BASE_URL after $attempt attempt(s) (streaming mode; no body captured)"
+      log "HTTP $API_STATUS from $BASE_URL after $attempt attempt(s) (streaming mode; no body captured)"
+    else
+      log "HTTP $API_STATUS from $BASE_URL after $attempt attempt(s): $(head -c 300 <<<"$body")"
     fi
-    die "HTTP $API_STATUS from $BASE_URL after $attempt attempt(s): $(head -c 300 <<<"$body")"
+    return 1
   done
 }
 

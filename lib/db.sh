@@ -60,6 +60,11 @@ msg_add() { # $1=sid $2=role $3=content $4=model $5=thinking; prints new row id
                  SELECT last_insert_rowid();"
 }
 
+msg_delete() { # $1 = numeric message id; rolls back an unanswered user turn
+  [[ $1 =~ ^[0-9]+$ ]] || return 1
+  sqlite3 "$DB" "DELETE FROM messages WHERE id=$1;"
+}
+
 tool_call_start() { # $1=sid $2=message_id $3=name $4=args_json $5=approved(0|1)
                    # logged BEFORE execution: a crash mid-tool still leaves
                    # an audit row saying what was about to run. Prints row id.

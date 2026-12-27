@@ -323,6 +323,33 @@ unset FAKE_WHIPTAIL_ANSWER
 export PATH="$SAVE_PATH"
 unset UI_MODE FAKE_WHIPTAIL_STATE FAKE_WHIPTAIL_LOG
 
+# --- S16: curl failure audited in api_calls + user row rolled back ----------
+BASE_URL_MOCKA=http://127.0.0.1:1/v1 run "hello closed port"
+if [[ $RUN_RC -eq 0 ]]; then
+  fail=$(( fail + 1 )); printf 'FAIL %s\n' 'S16 curl-fail: must exit non-zero' >&2
+else
+  pass=$(( pass + 1 )); log 'ok: S16 curl-fail: exits non-zero'
+fi
+contains "$LAST_OUT" 'curl exit' 'S16 curl-fail: readable curl error'
+s=$(sid)
+ok "$(sqlite3 "$DB" "SELECT count(*) FROM api_calls WHERE session_id=$s AND http_status=0;")" \
+   '1' 'S16 curl-fail: failed curl attempt audited with http_status=0'
+contains "$(sqlite3 "$DB" "SELECT response_json FROM api_calls WHERE session_id=$s LIMIT 1;")" \
+   '"curl_exit":' 'S16 curl-fail: curl_exit recorded in response_json'
+ok "$(sqlite3 "$DB" "SELECT count(*) FROM messages WHERE session_id=$s;")" \
+   '0' 'S16 curl-fail: unanswered user message rolled back'
+
+# --- S17: REPL survives API failure without stacking orphaned user rows -----
+printf 'FAIL: now\nafter failure\n/exit\n' > "$TMP/in.txt"
+run_stdin "$TMP/in.txt" --model mocka
+ok "$RUN_RC" 0 'S17 repl-recover: REPL stayed alive and exited 0'
+contains "$LAST_OUT" 'HTTP 500' 'S17 repl-recover: error logged for failed turn'
+contains "$LAST_OUT" 'mock-reply from mock-a-8b (auth=yes): after failure' \
+   'S17 repl-recover: subsequent turn succeeded'
+s=$(sid)
+ok "$(sqlite3 "$DB" "SELECT group_concat(role) FROM messages WHERE session_id=$s ORDER BY id;")" \
+   'user,assistant' 'S17 repl-recover: no orphaned user row left from failed turn'
+
 # --- wrap up ----------------------------------------------------------------
 kill "$MOCK_PID" 2>/dev/null || true
 rm -rf "$TMP"

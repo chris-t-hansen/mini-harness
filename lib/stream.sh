@@ -68,7 +68,9 @@ sse_chat() { # $@ = shared curl args from api_chat, ending in the URL.
   API_LATENCY_MS=$(( $(date +%s%3N) - t0 ))
   if (( show )); then printf '\n'; STREAM_SHOWN=1; fi
   if (( rc )); then
-    die "request failed (curl exit $rc) talking to $BASE_URL"
+    API_STATUS=0
+    RESP_JSON=$(jq -nc --argjson rc "$rc" '{error: "curl failed", curl_exit: $rc}')
+    return "$rc"
   fi
   API_STATUS=${API_STATUS:-000}
 
