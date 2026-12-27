@@ -360,6 +360,23 @@ s=$(sid)
 contains "$(sqlite3 "$DB" "SELECT thinking FROM messages WHERE session_id=$s AND role='assistant';")" \
    'considering the request' 'S18 stream-reason-alt: delta.reasoning captured'
 
+# --- S19: blank line between thinking and reply (non-streaming + tty SSE) ---
+run "spacing check"
+ok "$RUN_RC" 0 'S19 spacing: non-streaming exit 0'
+contains "$LAST_OUT" $'(mock thinking) considering the request briefly.\n\nmock-reply from mock-a-8b' \
+   'S19 spacing: non-streaming has blank line between thinking and reply'
+
+PTY_STREAM=$TMP/pty_stream.out
+rc=0
+script -qec \
+  "STREAM_MOCKA=1 SPINNER=0 $ROOT/harness --model mocka 'stream spacing'" \
+  /dev/null > "$PTY_STREAM" 2>&1 || rc=$?
+ok "$rc" 0 'S19 spacing: tty stream exit 0'
+# strip CR and ANSI SGR codes so the check is purely about line separation
+pty_clean=$(tr -d '\r' < "$PTY_STREAM" | sed $'s/\033\\[[0-9;]*m//g')
+contains "$pty_clean" $'(mock thinking) considering the request briefly.\n\nmock-reply from mock-a-8b' \
+   'S19 spacing: tty stream prints thinking then blank line then reply'
+
 # --- wrap up ----------------------------------------------------------------
 kill "$MOCK_PID" 2>/dev/null || true
 rm -rf "$TMP"

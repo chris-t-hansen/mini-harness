@@ -130,6 +130,7 @@ run_turn() { # $1 = user text
       if [[ -n $thinking ]]; then
         if [[ -t 1 ]]; then printf '\033[2m%s\033[0m\n' "$thinking"
         else printf '[thinking] %s\n' "$thinking"; fi
+        if [[ -n $reply ]]; then printf '\n'; fi
       fi
       if [[ -n $reply ]]; then printf '%s\n' "$reply"; fi
     fi

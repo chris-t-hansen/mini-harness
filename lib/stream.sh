@@ -15,6 +15,7 @@ sse_chat() { # $@ = shared curl args from api_chat, ending in the URL.
   local -a args=(-N "$@")
   local rcfile line t0 rc d piece u i
   local content='' reason='' usage=''
+  local reason_shown=0 content_started=0
   rcfile=$(mktemp)
 
   STREAM_SHOWN=0
@@ -34,18 +35,30 @@ sse_chat() { # $@ = shared curl args from api_chat, ending in the URL.
         d=${line#data:}; d=${d# }
         if [[ $d == '[DONE]' ]]; then continue; fi
         # jq -j + sentinel: deltas keep their exact bytes (pitfall #15 —
-        # jq -r + $() would eat a trailing newline mid-stream)
-        piece=$(jq -j '.choices[0].delta.content // empty' <<<"$d" 2>/dev/null; printf x)
-        piece=${piece%x}
-        if [[ -n $piece ]]; then
-          content+=$piece
-          if (( show )); then printf '%s' "$piece"; fi
-        fi
+        # jq -r + $() would eat a trailing newline mid-stream).
+        # Handle reasoning before content so a chunk carrying both still
+        # prints thinking first, followed by a blank line before the reply.
         piece=$(jq -j '.choices[0].delta.reasoning_content // .choices[0].delta.reasoning // empty' <<<"$d" 2>/dev/null; printf x)
         piece=${piece%x}
         if [[ -n $piece ]]; then
           reason+=$piece
-          if (( show )) && [[ -t 2 ]]; then printf '\033[2m%s\033[0m' "$piece" >&2; fi
+          if (( show )) && [[ -t 2 ]]; then
+            printf '\033[2m%s\033[0m' "$piece" >&2
+            reason_shown=1
+          fi
+        fi
+        piece=$(jq -j '.choices[0].delta.content // empty' <<<"$d" 2>/dev/null; printf x)
+        piece=${piece%x}
+        if [[ -n $piece ]]; then
+          content+=$piece
+          if (( show )); then
+            if (( reason_shown && ! content_started )); then
+              if [[ $reason == *$'\n' ]]; then printf '\n' >&2
+              else printf '\n\n' >&2; fi
+            fi
+            content_started=1
+            printf '%s' "$piece"
+          fi
         fi
         u=$(jq -c '.usage // empty' <<<"$d" 2>/dev/null) || u=''
         if [[ -n $u ]]; then usage=$u; fi
