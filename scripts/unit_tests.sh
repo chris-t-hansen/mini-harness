@@ -34,6 +34,7 @@ source "$ROOT/lib/widgets.sh"   # the dialog widgets (step 11 split of ui.sh)
 source "$ROOT/lib/tools.sh"
 source "$ROOT/lib/files.sh"   # read/write tools (step 11 split of tools.sh)
 source "$ROOT/lib/edit.sh"    # edit_file (step 11 split of tools.sh)
+source "$ROOT/lib/tags.sh"    # @file / @file:start-end tag expansion
 
 # --- syntax gate: every lib file and the entry point must parse ----------
 # (a half-applied edit once shipped an unquoted "(" inside a $'...' string;
@@ -459,6 +460,57 @@ out=$(YOLO=0 UI_MODE=whiptail PATH="$FAKEBIN:$PATH" FAKE_WHIPTAIL_SCRIPT=ok \
 contains "$out" '[tool write_file] ' 'ui: dialog-approved write succeeds'
 ok "$(cat "$WORKSPACE/ui.txt"; printf x)" 'via dialog
 x' 'ui: dialog-approved write exact bytes on disk'
+
+# --- @file tagging + 2B-model budget & trimmer safeguards -------------------
+printf 'line1\nline2\nline3\nline4\n' > "$WORKSPACE/tagged.txt"
+printf '\x00\x01\x02binary' > "$WORKSPACE/bin.dat"
+
+# plain @file with trailing punctuation + deduplication
+out=$(CONTEXT_LIMIT=8192 expand_file_tags "Please edit @tagged.txt, and check (@tagged.txt)." 2>/dev/null)
+contains "$out" '[attached file: tagged.txt (' 'tags: attaches file with punctuation stripped'
+contains "$out" '    1  line1' 'tags: includes numbered line 1'
+contains "$out" '    4  line4' 'tags: includes numbered line 4'
+ok "$(grep -c '\[attached file: tagged.txt' <<<"$out")" '1' 'tags: deduplicates repeated tag'
+
+# line-range @file:2-3 and single-line @file:3
+out=$(CONTEXT_LIMIT=8192 expand_file_tags "Look at @tagged.txt:2-3 please" 2>/dev/null)
+contains "$out" '[attached file: tagged.txt lines 2-3 of 4]' 'tags: range header'
+contains "$out" '    2  line2' 'tags: range includes line 2'
+contains "$out" '    3  line3' 'tags: range includes line 3'
+if [[ $out == *'    1  line1'* || $out == *'    4  line4'* ]]; then
+  fail=$(( fail + 1 )); printf 'FAIL tags: range leaked out-of-range lines\n' >&2
+else
+  pass=$(( pass + 1 )); log 'ok: tags: range excludes lines outside 2-3'
+fi
+
+out=$(CONTEXT_LIMIT=8192 expand_file_tags "Check @tagged.txt:3" 2>/dev/null)
+contains "$out" '[attached file: tagged.txt line 3 of 4]' 'tags: single-line header'
+contains "$out" '    3  line3' 'tags: single-line includes line 3'
+
+# email addresses and bare @mentions stay untouched
+out=$(CONTEXT_LIMIT=8192 expand_file_tags "Email user@example.com about @TODO" 2>/dev/null)
+ok "$out" 'Email user@example.com about @TODO' 'tags: ignores emails and bare @mentions'
+
+# jail enforcement + binary guard
+out=$(CONTEXT_LIMIT=8192 expand_file_tags "Read @../../etc/passwd and @bin.dat" 2>/dev/null)
+ok "$out" 'Read @../../etc/passwd and @bin.dat' 'tags: refuses outside-workspace and binary files'
+
+# context-budget truncation (small 2B model CONTEXT_LIMIT)
+printf '%0.sa' {1..600} > "$WORKSPACE/big.txt"
+printf '\n' >> "$WORKSPACE/big.txt"
+out=$(CONTEXT_LIMIT=100 expand_file_tags "Check @big.txt" 2>/dev/null)
+contains "$out" 'truncated at 150 bytes (context budget)' 'tags: caps attachment to CONTEXT_LIMIT * 3 / 2'
+contains "$out" '@big.txt:START-END' 'tags: truncation hint suggests line-range slicing'
+
+# build_context_json: oversized latest message must never be dropped
+SID=99
+msg_add "$SID" user 'earlier short msg' '' '' >/dev/null
+msg_add "$SID" assistant 'earlier reply' '' '' >/dev/null
+big_turn="prompt $(printf '%0.sx' {1..400})"
+msg_add "$SID" user "$big_turn" '' '' >/dev/null
+ctx=$(CONTEXT_LIMIT=50 build_context_json "$SID")
+ok "$(jq 'length' <<<"$ctx")" '2' 'trimmer: keeps context note + oversized latest message'
+contains "$(jq -r '.[1].content' <<<"$ctx")" 'prompt xxxxx' 'trimmer: latest oversized message preserved'
 
 # cleanup
 rm -rf "$TD"

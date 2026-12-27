@@ -34,6 +34,7 @@ source "$ROOT/lib/skills.sh"
 source "$ROOT/lib/tools.sh"
 source "$ROOT/lib/files.sh"
 source "$ROOT/lib/edit.sh"
+source "$ROOT/lib/tags.sh"
 source "$ROOT/lib/repl_cmds.sh"
 
 usage() {
@@ -89,7 +90,13 @@ Environment:
   MAX_API_RETRIES=3        retry budget for 429/5xx (Retry-After honored;
                            BACKOFF_BASE_MS/BACKOFF_MAX_MS shape the curve)
   SPINNER=1                curl progress spinner on a tty (0 disables)
+  TAG_MAX_BYTES=...        max combined bytes injected by @file tags per turn
+                           (default: min(MAX_BYTES, CONTEXT_LIMIT * 3 / 2))
   Variables already set in the process environment override .env values.
+
+File tagging:
+  Prefix workspace-relative paths with @ in any prompt (REPL or one-shot) to
+  attach their numbered contents directly, e.g. @README.md or @lib/tools.sh:1-40.
 EOF
 }
 
@@ -100,6 +107,7 @@ EOF
 # run_turn applied to its own output.
 run_turn() { # $1 = user text
   local content=$1 ctx payload reply thinking call user_mid mid result rounds=0 nblocks
+  content=$(expand_file_tags "$content")
   user_mid=$(msg_add "$SID" user "$content" '' '')
   transcript_append "$SID" user "$content" '' ''
 

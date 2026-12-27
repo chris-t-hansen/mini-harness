@@ -377,6 +377,24 @@ pty_clean=$(tr -d '\r' < "$PTY_STREAM" | sed $'s/\033\\[[0-9;]*m//g')
 contains "$pty_clean" $'(mock thinking) considering the request briefly.\n\nmock-reply from mock-a-8b' \
    'S19 spacing: tty stream prints thinking then blank line then reply'
 
+# --- S20: @file and @file:start-end tagging end-to-end ----------------------
+printf 'alpha\nbeta\ngamma\ndelta\n' > "$WS/note.txt"
+run "Please review @note.txt:2-3."
+ok "$RUN_RC" 0 'S20 tags: one-shot with @file:start-end exits 0'
+contains "$LAST_OUT" 'attached: [attached file: note.txt lines 2-3 of 4]' \
+   'S20 tags: stderr logs attached slice'
+s=$(sid)
+req=$(sqlite3 "$DB" "SELECT request_json FROM api_calls WHERE session_id=$s ORDER BY id DESC LIMIT 1;")
+contains "$req" '[attached file: note.txt lines 2-3 of 4]' \
+   'S20 tags: outbound payload carries attached file header'
+contains "$req" '    2  beta' 'S20 tags: outbound payload carries line 2'
+contains "$req" '    3  gamma' 'S20 tags: outbound payload carries line 3'
+if [[ $req == *'    1  alpha'* ]]; then
+  fail=$(( fail + 1 )); printf 'FAIL S20 tags: line 1 should not be in slice\n' >&2
+else
+  pass=$(( pass + 1 )); log 'ok: S20 tags: out-of-range line 1 excluded'
+fi
+
 # --- wrap up ----------------------------------------------------------------
 kill "$MOCK_PID" 2>/dev/null || true
 rm -rf "$TMP"

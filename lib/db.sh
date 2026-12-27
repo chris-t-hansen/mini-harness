@@ -99,7 +99,10 @@ build_context_json() { # $1 = sid; prints a trimmed [{role,content}] array
   while (( start > 0 )); do
     sz=$(jq -r ".[$(( start - 1 ))].content | length" <<<"$arr")
     budget=$(( budget - sz - 8 ))
-    if (( budget < 0 )); then break; fi
+    # Always keep at least the latest message (start < n) so an oversized
+    # current turn (e.g. with @file attachments on a small-context model)
+    # is never sliced away entirely.
+    if (( budget < 0 && start < n )); then break; fi
     start=$(( start - 1 ))
   done
   if (( start == 0 )); then printf '%s' "$arr"; return 0; fi
