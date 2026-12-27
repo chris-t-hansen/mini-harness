@@ -83,7 +83,7 @@ vLLM accepts nearly everything.
 ## Quick start
 
 ```bash
-git clone <this repo> && cd harness
+git clone https://github.com/chris-t-hansen/mini-harness.git && cd mini-harness
 cp .env.example .env
 $EDITOR .env           # set PROFILE and one BASE_URL_*/API_KEY_*/MODEL_* trio
 ./harness "introduce yourself and list the tools you can use"
