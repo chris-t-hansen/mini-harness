@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# rotator-models — manage the rotator's Model_List (import / add / list / reset).
+# Needs no API key: only the DB path and defaults are resolved.
+set -euo pipefail
+IFS=$'\n\t'
+
+DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=lib/rotator.sh
+source "$DIR/lib/rotator.sh"
+rot_load_config nokey
+rot_db_init
+
+usage() {
+  cat <<'EOF'
+usage: rotator-models <command>
+  import FILE     load a model list (one "model_id type [YYYY-MM-DD]" per line;
+                  # comments; a missing date clears the model's expiry)
+  add ID TYPE [YYYY-MM-DD]
+                  add or update one model at the end of the list; without a
+                  date the existing expiry is left unchanged
+  list            show models in priority order
+  reset [ID]      clear the exhausted flag of one model, or of all
+types: text code image video multimodal
+EOF
+}
+
+# parse_line LINE -> sets P_ID, P_TYPE, P_EXP ; rc 1 with a reason in P_ERR
+parse_line() {
+  local extra=''
+  P_ID='' P_TYPE='' P_EXP='' P_ERR=''
+  # Local IFS: the global IFS ($'\n\t') would not split on spaces.
+  { local IFS=$' \t'; read -r P_ID P_TYPE P_EXP extra <<<"$1" || true; }
+  if [[ -z $P_ID || -z $P_TYPE ]]; then P_ERR='expected "model_id type [YYYY-MM-DD]"'; return 1; fi
+  if [[ -n $extra ]]; then P_ERR='too many fields'; return 1; fi
+  rot_valid_id "$P_ID" || { P_ERR="invalid model id '$P_ID'"; return 1; }
+  rot_valid_type "$P_TYPE" || { P_ERR="invalid type '$P_TYPE' (use text, code, image, video, multimodal)"; return 1; }
+  [[ -z $P_EXP ]] || valid_date "$P_EXP" || { P_ERR="invalid expiry date '$P_EXP' (use a real YYYY-MM-DD date)"; return 1; }
+}
+
+# valid_date D: shape check, then a real calendar date (rejects 2026-02-30)
+valid_date() {
+  local norm
+  [[ $1 =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || return 1
+  norm=$(date -u -d "$1" +%Y-%m-%d 2>/dev/null) || return 1
+  [[ $norm == "$1" ]]
+}
+
+# upsert_sql ID TYPE PRIORITY [EXPIRY] ; values already validated.
+# 4th arg given ("" = clear, date = set); omitted = leave expires_on alone.
+upsert_sql() {
+  local exp=NULL set=''
+  if (( $# >= 4 )); then
+    [[ -z $4 ]] || exp="'$4'"
+    set=", expires_on=excluded.expires_on"
+  fi
+  printf "INSERT INTO models(model_id,model_type,priority,expires_on) VALUES('%s','%s',%d,%s) ON CONFLICT(model_id) DO UPDATE SET model_type=excluded.model_type, priority=excluded.priority%s;\n" "$1" "$2" "$3" "$exp" "$set"
+}
+
+cmd_import() {
+  local file=${1-} line n=0 prio=0 sql
+  [[ -n $file && -f $file ]] || rot_die "import: file not found: ${file:-<none>}"
+  sql=$(mktemp); trap "rm -f -- '$sql'" EXIT   # expand now: $sql is local
+  printf 'BEGIN IMMEDIATE;\n' > "$sql"
+  while IFS= read -r line || [[ -n $line ]]; do
+    n=$((n + 1)); line=${line%$'\r'}
+    [[ $line =~ ^[[:space:]]*(#|$) ]] && continue
+    parse_line "$line" || rot_die "import: line $n: $P_ERR"
+    prio=$((prio + 1))
+    upsert_sql "$P_ID" "$P_TYPE" "$prio" "$P_EXP" >> "$sql"
+  done < "$file"
+  printf 'COMMIT;\n' >> "$sql"
+  # one transaction; nothing was written before validation finished
+  sqlite3 -cmd '.timeout 5000' "$ROTATOR_DB" < "$sql" >/dev/null \
+    || rot_die "import: database write failed"
+  printf 'imported %d models\n' "$prio"
+}
+
+cmd_add() {
+  local id=${1-} type=${2-} exp=${3-} prio
+  (( $# >= 2 && $# <= 3 )) || rot_die "add: usage: add ID TYPE [YYYY-MM-DD]"
+  parse_line "$id $type $exp" || rot_die "add: $P_ERR"
+  prio=$(rot_sql "SELECT coalesce(max(priority),0)+1 FROM models;")
+  if (( $# == 3 )); then rot_sql "$(upsert_sql "$id" "$type" "$prio" "$exp")"
+  else rot_sql "$(upsert_sql "$id" "$type" "$prio")"; fi
+  printf 'added %s (%s) priority %s\n' "$id" "$type" "$prio"
+}
+
+cmd_list() {
+  rot_sql "SELECT priority||char(9)||model_id||char(9)||model_type||CASE WHEN exhausted=1 THEN char(9)||'exhausted '||coalesce(exhausted_at,'') ELSE '' END||CASE WHEN expires_on IS NOT NULL THEN char(9)||'expires '||expires_on ELSE '' END||CASE WHEN $(rot_expired_clause) THEN char(9)||'EXPIRED' ELSE '' END FROM models ORDER BY priority, id;"
+}
+
+cmd_reset() {
+  local id=${1-} n
+  if [[ -z $id ]]; then
+    rot_sql "UPDATE models SET exhausted=0, exhausted_at=NULL;"
+    printf 'reset all models\n'; return 0
+  fi
+  rot_valid_id "$id" || rot_die "reset: invalid model id"
+  n=$(rot_sql "SELECT count(*) FROM models WHERE model_id='$id';")
+  (( n > 0 )) || rot_die "reset: no such model: $id"
+  rot_sql "UPDATE models SET exhausted=0, exhausted_at=NULL WHERE model_id='$id';"
+  printf 'reset %s\n' "$id"
+}
+
+cmd=${1-}; [[ $# -gt 0 ]] && shift
+case $cmd in
+  import) cmd_import "$@";;
+  add)    cmd_add "$@";;
+  list)   cmd_list;;
+  reset)  cmd_reset "$@";;
+  -h|--help|help|'') usage;;
+  *) usage >&2; exit 1;;
+esac

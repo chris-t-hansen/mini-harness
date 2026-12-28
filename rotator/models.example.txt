@@ -1,0 +1,10 @@
+# Model_List: one entry per line, highest priority first.
+# Format: model_id model_type [expiry_date]
+# Types: text, code, image, video, multimodal
+# expiry_date (optional): YYYY-MM-DD, UTC. The model is used through the end
+# of that day and skipped afterwards. Importing a line without a date clears
+# any expiry stored for that model.
+# Blank lines and lines starting with # are ignored.
+qwen3-coder-flash     code
+qwen3-max             text        2026-12-31
+qwen3-vl-plus         multimodal
