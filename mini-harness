@@ -15,6 +15,7 @@ set -euo pipefail
 IFS=$'\n\t'
 
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+VERSION='0.1.0'
 
 # --- tiny helpers (defined here, available to every sourced lib) ---------
 die() { printf 'mini-harness: %s\n' "$*" >&2; exit 1; }
@@ -59,6 +60,7 @@ Flags:
                         gate; hard refusals like the path jail still apply)
   --diff                after write_file/edit_file, show and log a
                         diff -u (also settable as DIFF=1)
+  -V, --version         print version and exit
   --help                this help
 
 REPL commands:
@@ -172,7 +174,7 @@ run_turn() { # $1 = user text
     printf '%s\n' "$result"
 
     rounds=$(( rounds + 1 ))
-    if (( rounds > MAX_TOOL_ROUNDS )); then
+    if (( rounds >= MAX_TOOL_ROUNDS )); then
       log "tool-round limit ($MAX_TOOL_ROUNDS) hit; ending this turn"
       break
     fi
@@ -277,7 +279,8 @@ main() {
   local -a words=() sampling_args=()
   while (( $# )); do
     case $1 in
-      -h|--help) usage; exit 0 ;;
+      -h|--help)    usage; exit 0 ;;
+      -V|--version) printf 'mini-harness %s\n' "$VERSION"; exit 0 ;;
       --new)     : ;; # one-shot/REPL already start fresh unless --resume
       --yolo)    YOLO=1 ;;
       --diff)    DIFF=1 ;;

@@ -135,13 +135,16 @@ ui_banner() { # startup title for the interactive REPL (stderr)
       fi
     fi
     if (( cols >= 60 )); then
-      local pad_m='' pad_h='' w=$(( cols > 80 ? 80 : cols ))
+      local ver="v${VERSION:-0.1.0}"
+      local pad_m='' pad_h='' pad_v='' w=$(( cols > 80 ? 80 : cols ))
       printf -v pad_m '%*s' $(( (w - 27) / 2 )) ''
       printf -v pad_h '%*s' $(( (w - 58) / 2 )) ''
+      printf -v pad_v '%*s' $(( (w - ${#ver}) / 2 )) ''
 
-      local c_logo='' c_reset=''
+      local c_logo='' c_dim='' c_reset=''
       if [[ -t 2 && ${TERM:-dumb} != dumb && -z ${NO_COLOR:-} ]]; then
         c_logo=$'\033[1;32m'
+        c_dim=$'\033[2m'
         c_reset=$'\033[0m'
       fi
 
@@ -159,6 +162,7 @@ ui_banner() { # startup title for the interactive REPL (stderr)
         printf '%s%s██╔══██║██╔══██║██╔══██╗██║╚██╗██║██╔══╝  ╚════██║╚════██║%s\n' "$c_logo" "$pad_h" "$c_reset"
         printf '%s%s██║  ██║██║  ██║██║  ██║██║ ╚████║███████╗███████║███████║%s\n' "$c_logo" "$pad_h" "$c_reset"
         printf '%s%s╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝╚══════╝╚══════╝╚══════╝%s\n' "$c_logo" "$pad_h" "$c_reset"
+        printf '%s%s%s%s\n' "$c_dim" "$pad_v" "$ver" "$c_reset"
         printf '\n'
       } >&2
     fi

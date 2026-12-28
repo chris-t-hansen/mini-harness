@@ -95,7 +95,7 @@ handle_chat() {
 }
 
 main() {
-  local line method target version h name value clen=0 body='' have_len=0 path
+  local line method target version h name value clen=0 body='' have_len=0 path expect=''
   local LC_ALL=C                                 # byte-accurate ${#body} for multibyte bodies
   IFS= read -r line || exit 0                    # client closed without a request
   line=${line%$'\r'}
@@ -115,11 +115,16 @@ main() {
       [[ $value =~ ^[0-9]+$ ]] \
         || { send_error 400 'invalid Content-Length' bad_request; exit 0; }
       clen=$((10#$value)) have_len=1
+    elif [[ $name == expect ]]; then
+      expect=${value,,}
     fi
   done
 
   if (( clen > MAX_BODY )); then
     send_error 413 'request body exceeds 1 MiB' payload_too_large; exit 0
+  fi
+  if [[ $expect == 100-continue ]]; then
+    printf 'HTTP/1.1 100 Continue\r\n\r\n'
   fi
   if (( have_len && clen > 0 )); then
     body=$(head -c "$clen"; printf x)            # sentinel keeps trailing newlines

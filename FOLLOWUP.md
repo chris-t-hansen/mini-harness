@@ -49,20 +49,9 @@ High-ROI follow-up ideas focused on the project's two core goals:
 
 ---
 
-## 3. Clearer JSON error feedback for malformed ```` ```tool ```` blocks
+## 3. ~~Clearer JSON error feedback for malformed ```` ```tool ```` blocks~~ *(Done in v0.1.0)*
 
-**Why:** 2B–4B models frequently emit broken JSON inside ```` ```tool ```` fences (unescaped newlines in `edit_file`, trailing commas, or missing quotes). Returning a generic `[tool error]` causes small models to repeat the same syntax error on the next turn.
-
-**Proposed design:**
-- Capture `jq`'s stderr parse error when validating a tool block in `lib/tools.sh`.
-- Return a concise, actionable error message to the model: the 1-line `jq` parse error + a valid single-line JSON reminder (e.g., escape newlines as `\n`).
-- Keep the existing security guarantees (never `eval` or auto-execute unvalidated text).
-
-**Files:** `lib/tools.sh`, `scripts/unit_tests.sh`.
-
-**DoD:**
-- A malformed JSON tool block returns the specific `jq` error reason + escaping hint instead of a generic failure string.
-- Existing multi-block, unknown-tool, and missing-arg unit tests continue to pass.
+**Status:** Implemented in `lib/tools.sh` (`dispatch_tool`) with unit tests in `scripts/unit_tests.sh`. Invalid JSON inside a ```` ```tool ```` block now returns the 1-line `jq` parse error + a 30-char tail snippet and is audited in `tool_calls`.
 
 ---
 
@@ -83,3 +72,19 @@ High-ROI follow-up ideas focused on the project's two core goals:
 **DoD:**
 - `.env.example` includes the small-model profile block with clear comments.
 - `README.md` includes a concise, practical guide for running smoothly on 2B–4B hardware.
+
+---
+
+## 5. Revisit `rotator` appending `continue` on quota rotation (consecutive `user` messages)
+
+**Why:** On a non-streaming 4xx quota error, the exhausted model produced zero tokens, so the outbound `messages` array already ends with a `role:"user"` turn. When `rot_rewrite` in `rotator/lib/rotator.sh` appends `{"role":"user","content":"continue"}` (`cont=1`), the next model receives two consecutive `user` messages (`[..., user, user]`). Some strict OpenAI-compatible / Qwen chat templates reject consecutive `user` roles with HTTP 400, and `"continue"` is unnecessary when no partial reply was generated.
+
+**Proposed design:**
+- Test real Qwen Cloud free-tier rotation behavior to see whether Qwen accepts consecutive `user` messages or rejects them with 400.
+- If problematic or unnecessary, either skip appending `ROTATOR_CONTINUE` when `messages[-1].role == "user"`, or default `ROTATOR_CONTINUE` to empty (`""`, opt-in) and only append when non-empty.
+
+**Files:** `rotator/lib/rotator.sh`, `rotator/README.md`, `rotator/tests/rotator_tests.sh`.
+
+**DoD:**
+- Quota rotation succeeds against real Qwen endpoints without triggering consecutive-role 400 errors.
+- `rotator/tests/rotator_tests.sh` updated to cover the chosen behavior.

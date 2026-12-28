@@ -70,6 +70,16 @@ b
 {}
 ```')" '2' 'count: two blocks counted'
 
+r=$(parse_tool_call 'first:
+```tool
+{"name":"bash_exec","args":{"cmd":"echo 1"}}
+```
+second:
+```tool
+{"name":"bash_exec","args":{"cmd":"echo 2"}}
+```')
+ok "$r" '{"name":"bash_exec","args":{"cmd":"echo 1"}}' 'parse: two blocks returns only the first'
+
 ok "$(count_tool_blocks 'plain reply, no tools')" '0' 'count: zero blocks'
 
 # --- dispatcher (no DB touched by these paths) ----------------------------
@@ -80,7 +90,12 @@ out=$(dispatch_tool '{"cmd":"ls"}' 1)
 contains "$out" 'malformed tool call' 'dispatch: missing name/args is an error message'
 
 out=$(dispatch_tool 'not json at all' 1)
-contains "$out" 'malformed tool call' 'dispatch: non-JSON block is an error message'
+contains "$out" 'malformed tool call: invalid JSON' 'dispatch: non-JSON block reports jq parse error'
+contains "$out" 'tail: not json at all' 'dispatch: non-JSON block includes tail snippet'
+
+out=$(dispatch_tool '{"name":"bash_exec","args":{"cmd":"python3 test.py","cwd":"."}' 1)
+contains "$out" 'Unfinished JSON' 'dispatch: missing brace surfaces jq EOF error'
+contains "$out" ',"cwd":"."}' 'dispatch: missing brace includes tail snippet'
 
 out=$(dispatch_tool '{"name":"bash_exec","args":{}}' 1)
 contains "$out" 'missing args.cmd' 'dispatch: bash_exec without cmd self-corrects'
@@ -225,6 +240,39 @@ contains "$out" '--- a/ml.txt' 'edit_file: diff header uses a/<path> label'
 contains "$out" '+++ b/ml.txt' 'edit_file: diff header uses b/<path> label'
 out=$(dispatch_tool '{"name":"edit_file","args":{"path":"ml.txt","find":"line1\nline4","replace":"X"}}' "$mid")
 contains "$out" 'string not found (0 matches)' 'edit_file: non-contiguous multi-line find rejected'
+
+# trailing newlines in find/replace args must be preserved (jq -j + sentinel)
+printf 'a\n\nb\n' > "$WORKSPACE/nl.txt"
+dispatch_tool '{"name":"edit_file","args":{"path":"nl.txt","find":"a\n\n","replace":"a\n"}}' "$mid" >/dev/null
+ok "$(cat "$WORKSPACE/nl.txt"; printf x)" 'a
+b
+x' 'edit_file: preserves trailing newlines in find/replace args'
+
+# malformed tool call audited in tool_calls when DB+SID are active
+out=$(dispatch_tool '{"name":"bash_exec","args":{"cmd":"ls"}' "$mid")
+contains "$out" 'invalid JSON' 'dispatch (DB): malformed JSON returns error'
+ok "$(sqlite3 "$DB" "SELECT count(*) FROM tool_calls WHERE name='malformed' AND approved=0;")" '1' \
+  'dispatch (DB): malformed tool call audited with approved=0'
+
+# --- bash_exec: WORKSPACE default, optional jailed cwd, stderr, truncation -
+mkdir -p "$WORKSPACE/sub"
+out=$(dispatch_tool '{"name":"bash_exec","args":{"cmd":"pwd"}}' "$mid")
+contains "$out" "$WORKSPACE" 'bash_exec: runs in WORKSPACE by default'
+if [[ $out == *'-- stderr --'* ]]; then
+  fail=$(( fail + 1 )); printf 'FAIL %s\n' 'bash_exec: omits -- stderr -- when stderr is empty' >&2
+else
+  pass=$(( pass + 1 )); log 'ok: bash_exec: omits -- stderr -- when stderr is empty'
+fi
+out=$(dispatch_tool '{"name":"bash_exec","args":{"cmd":"echo err >&2"}}' "$mid")
+contains "$out" '-- stderr --' 'bash_exec: includes -- stderr -- when stderr is non-empty'
+out=$(dispatch_tool '{"name":"bash_exec","args":{"cmd":"pwd","cwd":"sub"}}' "$mid")
+contains "$out" "$WORKSPACE/sub" 'bash_exec: honors optional jailed args.cwd'
+out=$(dispatch_tool '{"name":"bash_exec","args":{"cmd":"pwd","cwd":"../../etc"}}' "$mid")
+contains "$out" '[tool bash_exec refused] path outside workspace' 'bash_exec: refuses args.cwd outside WORKSPACE'
+out=$(dispatch_tool '{"name":"bash_exec","args":{"cmd":"pwd","cwd":"no_such_dir"}}' "$mid")
+contains "$out" 'cwd is not a directory' 'bash_exec: errors cleanly on non-existent cwd'
+out=$(MAX_BYTES=10 dispatch_tool '{"name":"bash_exec","args":{"cmd":"printf 0123456789abcdef"}}' "$mid")
+contains "$out" '[... truncated after 10 bytes ...]' 'bash_exec: marks truncated stdout'
 
 # --- use_skill (needs $ROOT/skills, $DB, $SID from above) -----------------
 out=$(dispatch_tool '{"name":"use_skill","args":{}}' "$mid")
@@ -523,7 +571,11 @@ ok "$out" 'session 7 | profile LOCAL | model qwen3-8b | workspace /tmp/ws  (type
 out=$(SID=7 PROFILE=LOCAL MODEL=qwen3-8b WORKSPACE=/tmp/ws BANNER=1 COLUMNS=80 ui_banner 2>&1)
 contains "$out" '███╗   ███╗██╗███╗   ██╗██╗' 'banner: renders MINI block letters'
 contains "$out" '██╗  ██╗ █████╗ ██████╗ ███╗   ██╗███████╗███████╗███████╗' 'banner: renders HARNESS block letters'
+contains "$out" 'v0.1.0' 'banner: renders version under logo'
 contains "$out" 'session 7 | profile LOCAL | model qwen3-8b | workspace /tmp/ws  (type /help)' 'banner: renders original status line'
+out=$(SID=7 PROFILE=LOCAL MODEL=qwen3-8b WORKSPACE=/tmp/ws VERSION=0.2.0 BANNER=1 COLUMNS=80 ui_banner 2>&1)
+contains "$out" 'v0.2.0' 'banner: respects VERSION variable'
+ok "$("$ROOT/mini-harness" --version)" 'mini-harness 0.1.0' 'cli: --version prints version'
 out=$(SID=7 PROFILE=LOCAL MODEL=qwen3-8b WORKSPACE=/tmp/ws BANNER=1 COLUMNS=50 ui_banner 2>&1)
 ok "$out" 'session 7 | profile LOCAL | model qwen3-8b | workspace /tmp/ws  (type /help)' \
   'banner: falls back to compact header on narrow terminals'

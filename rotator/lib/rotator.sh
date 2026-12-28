@@ -44,7 +44,7 @@ rot_load_config() { # [$1 = nokey] reads $ROTATOR_ENV (default rotator/rotator.e
       line=${line%$'\r'}
       [[ $line =~ ^[[:space:]]*([A-Z_]+)=(.*)$ ]] || continue   # skips comments
       k=${BASH_REMATCH[1]} v=${BASH_REMATCH[2]}
-      if [[ $v == \"*\" || $v == \'*\' ]]; then v=${v:1:${#v}-2}; fi
+      if (( ${#v} >= 2 )) && [[ $v == \"*\" || $v == \'*\' ]]; then v=${v:1:${#v}-2}; fi
       # whitelist (not "${keys[*]}": IFS has no space here)
       case $k in QWEN_API_KEY|ROTATOR_UPSTREAM|ROTATOR_PORT|ROTATOR_DB|ROTATOR_CONTINUE|ROTATOR_TIMEOUT|ROTATOR_LOG) ;; *) continue;; esac
       [[ -n ${!k:-} ]] && continue                               # shell wins

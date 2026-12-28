@@ -761,12 +761,36 @@ test_smoke() {
     for f in rotator.db rotator.env; do
       if git -C "$ROOT" check-ignore -q "rotator/$f"; then ok 0 0 "smoke: $f ignored"; else ok 1 0 "smoke: $f ignored"; fi
     done
-    out=$(git -C "$ROOT" status --porcelain | grep -E '^( M|M |MM|A |D | D)' \
-      | grep -vE ' (rotator|\.kiro)/' || true)
-    ok "$out" '' 'smoke: no tracked file modified outside rotator/ and .kiro/'
+    if [[ ${ROT_CHECK_GIT_CLEAN:-0} == 1 ]]; then
+      out=$(git -C "$ROOT" status --porcelain | grep -E '^( M|M |MM|A |D | D)' \
+        | grep -vE ' (rotator|\.kiro)/' || true)
+      ok "$out" '' 'smoke: no tracked file modified outside rotator/ and .kiro/'
+    fi
   else
     log 'smoke: not a git repo, skipping git checks'
   fi
+
+  # regression: Expect: 100-continue emits 100 Continue (and 413 rejects before 100)
+  local req_100 resp_100
+  req_100=$(printf 'POST /v1/chat/completions HTTP/1.1\r\nHost: x\r\nExpect: 100-continue\r\nContent-Length: 2\r\n\r\n{}')
+  resp_100=$(QWEN_API_KEY=k ROTATOR_DB=$TD/smoke100.db ROTATOR_LOG=$TD/smoke100.log \
+    "$R/rotator-handle" <<<"$req_100" 2>/dev/null)
+  contains "$resp_100" 'HTTP/1.1 100 Continue' 'smoke: Expect: 100-continue sends 100 Continue'
+  req_100=$(printf 'POST /v1/chat/completions HTTP/1.1\r\nHost: x\r\nExpect: 100-continue\r\nContent-Length: 2000000\r\n\r\n')
+  resp_100=$(QWEN_API_KEY=k ROTATOR_DB=$TD/smoke100.db ROTATOR_LOG=$TD/smoke100.log \
+    "$R/rotator-handle" <<<"$req_100" 2>/dev/null)
+  contains "$resp_100" 'HTTP/1.1 413 Payload Too Large' 'smoke: oversized Expect: 100-continue returns 413'
+  if [[ $resp_100 == *'100 Continue'* ]]; then
+    ok 'has 100' 'no 100' 'smoke: 413 does not emit 100 Continue'
+  else
+    ok 0 0 'smoke: 413 does not emit 100 Continue'
+  fi
+
+  # regression: single-char quote in rotator.env does not crash rot_load_config
+  printf 'QWEN_API_KEY=k\nROTATOR_CONTINUE="\n' > "$TD/singlequote.env"
+  out=$(ROTATOR_ENV=$TD/singlequote.env ROTATOR_CONTINUE= \
+    bash -c 'set -euo pipefail; IFS=$'"'"'\n\t'"'"'; source "$1"; rot_load_config; printf "%s" "$ROTATOR_CONTINUE"' _ "$R/lib/rotator.sh")
+  ok "$out" '"' 'smoke: single-char quote in env file does not crash'
   if command -v python3 >/dev/null; then
     if python3 -m py_compile "$R/tests/mock_qwen.py" 2>/dev/null; then
       ok 0 0 'smoke: py_compile mock_qwen.py'

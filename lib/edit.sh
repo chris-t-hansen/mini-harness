@@ -20,8 +20,9 @@ tool_edit_file() { # $1 = call JSON, $2 = assistant message id. Literal
     printf '[tool edit_file error] args.find and args.replace must both be literal JSON strings (not regex or null); example: {"name":"edit_file","args":{"path":"f.txt","find":"last line","replace":"last line\\nnew line"}}\n'
     return 0
   fi
-  find=$(jq -r '.args.find' <<<"$call")
-  replace=$(jq -r '.args.replace' <<<"$call")
+  # jq -j + sentinel preserves trailing newlines in find/replace ($() strips them)
+  find=$(jq -j '.args.find' <<<"$call"; printf x); find=${find%x}
+  replace=$(jq -j '.args.replace' <<<"$call"; printf x); replace=${replace%x}
   replace_all=$(jq -r '.args.replace_all // false' <<<"$call")
 
   if [[ -z $find ]]; then
