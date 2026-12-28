@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+# rotator-handle — serve ONE HTTP/1.1 request: request on stdin, response on stdout.
+# Run by socat (one process per connection) or fed a raw request in tests.
+set -euo pipefail
+IFS=$'\n\t'
+
+HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=lib/rotator.sh
+source "$HERE/lib/rotator.sh"
+rot_load_config
+
+MAX_BODY=1048576   # 1 MiB request body cap
+
+status_text() { # $1 = code
+  case $1 in
+    200) printf 'OK';; 400) printf 'Bad Request';; 404) printf 'Not Found';;
+    413) printf 'Payload Too Large';; 429) printf 'Too Many Requests';;
+    403) printf 'Forbidden';; 500) printf 'Internal Server Error';; 503) printf 'Service Unavailable';;
+    501) printf 'Not Implemented';; 502) printf 'Bad Gateway';;
+    *)   printf 'Status';;
+  esac
+}
+
+send() { # $1 = status code, $2 = JSON body string ; writes the full response
+  local LC_ALL=C   # ${#body} must count bytes, not characters
+  local code=$1 body=$2
+  printf 'HTTP/1.1 %s %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s' \
+    "$code" "$(status_text "$code")" "${#body}" "$body"
+}
+
+send_error() { # $1 = status, $2 = message, $3 = code
+  send "$1" "$(rot_error_json "$2" "$3")"
+}
+
+handle_models() { # GET /v1/models, priority order (Requirement 6.5)
+  local ids
+  ids=$(rot_sql "SELECT model_id FROM models WHERE $(rot_eligible_clause) ORDER BY priority, id;") \
+    || { send_error 502 'database unavailable' db_error; return 0; }
+  send 200 "$(jq -nRc '{"object":"list","data":[inputs | select(length>0)
+                         | {"id":., "object":"model"}]}' <<<"$ids")"
+}
+
+tmp=""
+VALID_TYPES='text, code, image, video, multimodal'
+
+# POST /v1/chat/completions. $1 = request body string.
+# Validate, then run the bounded rotation loop (design: "Rotation loop").
+handle_chat() {
+  local body=$1 type tries=0 cont=0 max id payload status rc resp
+  local pf hf out   # tmp is global: the EXIT trap runs after this function returns
+  jq -e 'type=="object"' >/dev/null 2>&1 <<<"$body" \
+    || { send_error 400 'request body is not a valid JSON object' invalid_json; return 0; }
+  if [[ $(jq -r '.stream == true' <<<"$body") == true ]]; then
+    send_error 400 'streaming is not supported by the rotator' stream_unsupported; return 0
+  fi
+  type=$(jq -r 'if (.model_type // null) == null then "text" else (.model_type | tostring) end' <<<"$body")
+  rot_valid_type "$type" \
+    || { send_error 400 "invalid model_type; valid types: $VALID_TYPES" invalid_model_type; return 0; }
+
+  tmp=$(mktemp -d) || { send_error 502 'cannot create temp dir' internal_error; return 0; }
+  trap '[[ -z $tmp ]] || rm -rf "$tmp"' EXIT
+  pf=$tmp/payload hf=$tmp/headers out=$tmp/out
+  # The key goes through a header file (curl -H @file): never on the command line.
+  printf 'Authorization: Bearer %s\n' "$QWEN_API_KEY" > "$hf"
+
+  max=$(rot_count "$type") || max=0
+  while (( tries < max )); do
+    id=$(rot_select "$type") || break
+    rot_log "route type=$type model=$id"
+    rot_rewrite "$body" "$id" "$cont" > "$pf" \
+      || { send_error 400 'cannot rewrite request (is messages an array?)' invalid_request; return 0; }
+    rc=0
+    status=$(curl -sS --max-time "$ROTATOR_TIMEOUT" -o "$out" -w '%{http_code}' \
+               -H 'Content-Type: application/json' -H "@$hf" -d "@$pf" \
+               "$ROTATOR_UPSTREAM/chat/completions" 2>"$tmp/err") || rc=$?
+    if (( rc != 0 )) || [[ $status == 000 ]]; then
+      rot_log "upstream unreachable model=$id curl_exit=$rc"
+      send_error 502 'cannot reach Qwen API' upstream_unreachable; return 0   # no flag change
+    fi
+    if rot_is_quota "$status" "$out"; then
+      rot_mark "$id"; rot_log "exhausted model=$id"
+      cont=1; tries=$((tries + 1)); continue
+    fi
+    resp=$(cat "$out"; printf x); resp=${resp%x}   # sentinel keeps trailing newlines
+    send "$status" "$resp"; return 0               # success or any other error, unchanged
+  done
+  rot_log "all_exhausted type=$type"
+  # Unexhausted rows that are all expired: say so instead of "exhausted" (Req 9.10).
+  if [[ $(rot_sql "SELECT count(*) FROM models WHERE model_type='$type' AND exhausted=0 AND $(rot_expired_clause);" 2>/dev/null) =~ ^[1-9] ]] \
+     && ! rot_select "$type" >/dev/null 2>&1; then
+    send 429 "$(rot_error_json "the remaining free models of type $type have expired" all_exhausted)"
+    return 0
+  fi
+  send 429 "$(rot_error_json "all free models of type $type are exhausted" all_exhausted)"
+}
+
+main() {
+  local line method target version h name value clen=0 body='' have_len=0 path
+  local LC_ALL=C                                 # byte-accurate ${#body} for multibyte bodies
+  IFS= read -r line || exit 0                    # client closed without a request
+  line=${line%$'\r'}
+  IFS=' ' read -r method target version <<<"$line"
+  [[ -n ${method:-} && -n ${target:-} ]] \
+    || { send_error 400 'malformed request line' bad_request; exit 0; }
+  path=${target%%\?*}
+
+  while IFS= read -r h; do
+    h=${h%$'\r'}
+    [[ -n $h ]] || break                         # blank line ends the headers
+    name=${h%%:*} value=${h#*:}
+    name=${name,,}
+    value=${value#"${value%%[![:space:]]*}"}     # trim leading whitespace
+    value=${value%"${value##*[![:space:]]}"}     # trim trailing whitespace
+    if [[ $name == content-length ]]; then
+      [[ $value =~ ^[0-9]+$ ]] \
+        || { send_error 400 'invalid Content-Length' bad_request; exit 0; }
+      clen=$((10#$value)) have_len=1
+    fi
+  done
+
+  if (( clen > MAX_BODY )); then
+    send_error 413 'request body exceeds 1 MiB' payload_too_large; exit 0
+  fi
+  if (( have_len && clen > 0 )); then
+    body=$(head -c "$clen"; printf x)            # sentinel keeps trailing newlines
+    body=${body%x}
+    (( ${#body} == clen )) || { send_error 400 'request body shorter than Content-Length' bad_request; exit 0; }
+  fi
+
+  case "$method $path" in
+    'GET /v1/models')            handle_models;;
+    'POST /v1/chat/completions') handle_chat "$body";;
+    *) send_error 404 "no route for $method $path" not_found;;
+  esac
+}
+
+main

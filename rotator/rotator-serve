@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# rotator-serve — start the local rotator proxy on 127.0.0.1:$ROTATOR_PORT.
+# Needs your own valid Qwen key as QWEN_API_KEY (rotator/rotator.env or env).
+set -euo pipefail
+IFS=$'\n\t'
+
+HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=lib/rotator.sh
+source "$HERE/lib/rotator.sh"
+rot_load_config   # dies naming QWEN_API_KEY when it is missing
+rot_db_init
+
+command -v socat >/dev/null || rot_die "socat is not installed (e.g. apt install socat)"
+[[ $ROTATOR_PORT =~ ^[0-9]+$ ]] || rot_die "ROTATOR_PORT must be a number, got '$ROTATOR_PORT'"
+
+n=$(rot_sql "SELECT count(*) FROM models;")
+if (( n == 0 )); then
+  rot_log "warning: Model_List is empty; run: $HERE/rotator-models import <file> (see models.example.txt)"
+fi
+
+rot_log "listening on 127.0.0.1:$ROTATOR_PORT (upstream $ROTATOR_UPSTREAM)"
+exec socat "TCP-LISTEN:$ROTATOR_PORT,bind=127.0.0.1,reuseaddr,fork" "EXEC:$HERE/rotator-handle"
