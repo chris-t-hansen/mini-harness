@@ -1,0 +1,521 @@
+{
+  "pbtResults": {
+    "10.3 Write property test for expiry-aware selection and listing": {
+      "status": "passed",
+      "lastRunTimestamp": 1798423816682
+    }
+  },
+  "executionHistory": {
+    "1. Scaffold the rotator directory and static files": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421087669
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421093113
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421134500
+      }
+    ],
+    "2.1 Write config, logging, DB init, and validators": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421087674
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421139844
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421189815
+      }
+    ],
+    "2.2 Write selection, marking, quota check, rewrite, and error helpers": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421087677
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421195349
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421217525
+      }
+    ],
+    "2.3 Write property test for selection": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421087679
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421222507
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421361269
+      }
+    ],
+    "2.4 Write property test for request rewriting": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421087681
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421225500
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421361925
+      }
+    ],
+    "2.5 Write property test for quota detection": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421087683
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421228199
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421362624
+      }
+    ],
+    "3.1 Write `import`, `add`, `list`, and `reset`": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421087685
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421233497
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421363619
+      }
+    ],
+    "3.2 Write property test for invalid types": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421087687
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421527575
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421711134
+      }
+    ],
+    "3.3 Write property test for duplicate adds": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421087689
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421530576
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421712139
+      }
+    ],
+    "3.4 Write property test for the import and list round trip": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421087691
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421533568
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421712794
+      }
+    ],
+    "3.5 Write property test for reset": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421087695
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421535930
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421713497
+      }
+    ],
+    "3.6 Write property test for atomic import": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421087697
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421538437
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421713761
+      }
+    ],
+    "4. Checkpoint: library and CLI": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421087699
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421717163
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798422279288
+      }
+    ],
+    "5. Write the offline upstream mock `scripts/mock_qwen.py`": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421087701
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421143393
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421190225
+      }
+    ],
+    "6.1 Write HTTP parsing, routing, and the models endpoint": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421087703
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421237959
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421363836
+      }
+    ],
+    "6.2 Write validation and the rotation loop": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421087704
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421375025
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421520580
+      }
+    ],
+    "6.3 Write property test for pass-through of other errors": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421087706
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421720859
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798422276602
+      }
+    ],
+    "6.4 Write property test for bounded rotation": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421087708
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421723867
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798422277284
+      }
+    ],
+    "6.5 Write property test for successful pass-through": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421087710
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421727637
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798422278252
+      }
+    ],
+    "7. Implement `rotator/rotator-serve`": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421087712
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421730776
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798422278961
+      }
+    ],
+    "8.1 Add example and integration tests against `mock_qwen.py`": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421087713
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798422285369
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798422464664
+      }
+    ],
+    "8.2 Add smoke checks": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421087715
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798422288212
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798422465124
+      }
+    ],
+    "9. Final checkpoint": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421087717
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798422468616
+      },
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798422663897
+      }
+    ],
+    "2. Implement the shared library `rotator/lib/rotator.sh`": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421362630
+      }
+    ],
+    "3. Implement the `rotator/rotator-models` CLI": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798421713770
+      }
+    ],
+    "6. Implement `rotator/rotator-handle`": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798422278255
+      }
+    ],
+    "8. Write the integration and smoke tests in `rotator/tests/rotator_tests.sh`": [
+      {
+        "executionId": "118b93e8-ac71-4f99-bd80-7eb328649da6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798422465130
+      }
+    ],
+    "10.1 Add the column, migration, selection filter, and CLI support": [
+      {
+        "executionId": "a8f79a7a-948a-425e-af9a-9602b9de2ba3",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798423301841
+      },
+      {
+        "executionId": "a8f79a7a-948a-425e-af9a-9602b9de2ba3",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798423306996
+      },
+      {
+        "executionId": "a8f79a7a-948a-425e-af9a-9602b9de2ba3",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798423501992
+      }
+    ],
+    "10.2 Hide expired models from `/v1/models` and word the all-exhausted error": [
+      {
+        "executionId": "a8f79a7a-948a-425e-af9a-9602b9de2ba3",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798423301848
+      },
+      {
+        "executionId": "a8f79a7a-948a-425e-af9a-9602b9de2ba3",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798423510564
+      },
+      {
+        "executionId": "a8f79a7a-948a-425e-af9a-9602b9de2ba3",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798423707596
+      }
+    ],
+    "10.5 Add example tests and rerun the suites": [
+      {
+        "executionId": "a8f79a7a-948a-425e-af9a-9602b9de2ba3",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798423301851
+      },
+      {
+        "executionId": "a8f79a7a-948a-425e-af9a-9602b9de2ba3",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798423826576
+      },
+      {
+        "executionId": "a8f79a7a-948a-425e-af9a-9602b9de2ba3",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798424030182
+      }
+    ],
+    "10.3 Write property test for expiry-aware selection and listing": [
+      {
+        "executionId": "a8f79a7a-948a-425e-af9a-9602b9de2ba3",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798423505874
+      },
+      {
+        "executionId": "a8f79a7a-948a-425e-af9a-9602b9de2ba3",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798423716982
+      },
+      {
+        "executionId": "a8f79a7a-948a-425e-af9a-9602b9de2ba3",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798423824106
+      }
+    ],
+    "10.4 Write property test for the expiry import round trip": [
+      {
+        "executionId": "a8f79a7a-948a-425e-af9a-9602b9de2ba3",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798423506112
+      },
+      {
+        "executionId": "a8f79a7a-948a-425e-af9a-9602b9de2ba3",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798423513447
+      },
+      {
+        "executionId": "a8f79a7a-948a-425e-af9a-9602b9de2ba3",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798423707145
+      }
+    ],
+    "10. Add model expiration dates (Requirement 9)": [
+      {
+        "executionId": "a8f79a7a-948a-425e-af9a-9602b9de2ba3",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798424030203
+      }
+    ]
+  }
+}
