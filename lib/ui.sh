@@ -72,7 +72,28 @@ ui_status_line() { # single source of truth for the REPL status line
     "$SID" "$PROFILE" "$MODEL" "$t_seg" "$WORKSPACE"
 }
 
-ui_prompt_status() { # per-prompt dim status line above '> ' (interactive tty only)
+ui_term_cols() { # prints the terminal width: tty size, numeric $COLUMNS, else 80.
+                 # Deliberately NOT ui_geom: that clamps to 40-100 for dialogs.
+  local cols=80 sz=''
+  if [[ -t 2 ]]; then
+    sz=$(stty size 2> /dev/null < /dev/tty || true)  # failure must not abort (set -e)
+  fi
+  if [[ $sz =~ ^[0-9]+[[:space:]]+([0-9]+)$ ]]; then
+    cols=${BASH_REMATCH[1]}
+  elif [[ ${COLUMNS:-} =~ ^[0-9]+$ ]]; then
+    cols=$COLUMNS
+  fi
+  (( 10#$cols >= 1 )) || cols=80
+  printf '%s' "$(( 10#$cols ))"
+}
+
+ui_rule() { # one line of '-' as wide as the terminal (no loop)
+  local s
+  printf -v s '%*s' "$(ui_term_cols)" ''
+  printf '%s' "${s// /-}"
+}
+
+ui_prompt_status() { # per-prompt dim rule/status/rule block above '> ' (interactive tty only)
   local show=0
   if [[ ${PROMPT_STATUS:-auto} == 1 ]]; then
     show=1
@@ -85,7 +106,12 @@ ui_prompt_status() { # per-prompt dim status line above '> ' (interactive tty on
     c_dim=$'\033[2m'
     c_reset=$'\033[0m'
   fi
-  printf '%s%s%s\n' "$c_dim" "$(ui_status_line)" "$c_reset" >&2
+  local rule
+  rule=$(ui_rule)
+  printf '%s%s%s\n%s%s%s\n%s%s%s\n' \
+    "$c_dim" "$rule" "$c_reset" \
+    "$c_dim" "$(ui_status_line)" "$c_reset" \
+    "$c_dim" "$rule" "$c_reset" >&2
 }
 
 ui_banner() { # startup title for the interactive REPL (stderr)

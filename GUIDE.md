@@ -275,7 +275,8 @@ plus the geometry helper, the bold-green ANSI Shadow startup title
 (`ui_banner`, controlled by `BANNER=auto|1|0`), and the per-prompt status
 line (`ui_status_line` / `ui_prompt_status`, controlled by
 `PROMPT_STATUS=auto|1|0`). On interactive ttys, `ui_prompt_status` prints
-the dimmed session/profile/model/thinking/workspace line right above every
+the dimmed session/profile/model/thinking/workspace line, framed by a `-` rule above and below (terminal width, 80 if
+unknown), right above every
 `> ` prompt so mid-session switches stay visible without cursor tricks;
 piped runs skip it and emit the status line once at startup. `widgets.sh`
 (the step 11 split) is the seven widgets: `ui_confirm`, `ui_menu`,
@@ -405,7 +406,7 @@ The whole system is testable with zero tokens and no network:
 | `MAX_TOOL_ROUNDS` | 12 | tool-loop bound per turn |
 | `SPINNER` | 1 | curl spinner on a tty (0 disables) |
 | `BANNER` | `auto` | startup ANSI Shadow title banner in the REPL (`auto` = tty only, `1` = always, `0` = off) |
-| `PROMPT_STATUS` | `auto` | dimmed status line above every `> ` prompt (`auto` = interactive tty only, `1` = always, `0` = off) |
+| `PROMPT_STATUS` | `auto` | dimmed status line between two `-` rule lines above every `> ` prompt (`auto` = interactive tty only, `1` = always, `0` = off) |
 | `ALLOW_OVERWRITE` | 0 | let write_file replace existing files |
 | `YOLO` | 0 | skip the approval gate (same as `--yolo`) |
 
