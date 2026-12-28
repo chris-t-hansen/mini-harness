@@ -93,7 +93,7 @@ Environment:
                            BACKOFF_BASE_MS/BACKOFF_MAX_MS shape the curve)
   SPINNER=1                curl progress spinner on a tty (0 disables)
   BANNER=auto|1|0          startup title banner in the REPL (auto = tty only)
-  PROMPT_STATUS=auto|1|0   dimmed status line above '> ' (auto = interactive tty)
+  PROMPT_STATUS=auto|1|0   dimmed status line between rules above '> ' (auto = interactive tty)
   TAG_MAX_BYTES=...        max combined bytes injected by @file tags per turn
                            (default: min(MAX_BYTES, CONTEXT_LIMIT * 3 / 2))
   Variables already set in the process environment override .env values.

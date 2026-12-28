@@ -532,9 +532,44 @@ ok "$out" 'session 7 | profile LOCAL | model qwen3-8b | thinking high | workspac
   'banner: shows thinking level in status line when set'
 out=$(SID=7 PROFILE=LOCAL MODEL=qwen3-8b WORKSPACE=/tmp/ws ui_prompt_status 2>&1)
 ok "$out" '' 'prompt-status: silent when non-tty'
-out=$(SID=7 PROFILE=OPENROUTER MODEL=qwen/qwen3-8b THINKING=low WORKSPACE=/tmp/ws PROMPT_STATUS=1 ui_prompt_status 2>&1)
-ok "$out" 'session 7 | profile OPENROUTER | model qwen/qwen3-8b | thinking low | workspace /tmp/ws  (type /help)' \
+out=$(SID=7 PROFILE=OPENROUTER MODEL=qwen/qwen3-8b THINKING=low WORKSPACE=/tmp/ws PROMPT_STATUS=1 COLUMNS=56 NO_COLOR=1 ui_prompt_status 2>&1)
+rule56=$(printf '%*s' 56 '' | tr ' ' '-')
+ok "$out" "${rule56}"$'\n''session 7 | profile OPENROUTER | model qwen/qwen3-8b | thinking low | workspace /tmp/ws  (type /help)'$'\n'"${rule56}" \
   'prompt-status: renders current profile/model/thinking when enabled'
+
+# Feature: status-bar-adjustment, example tests (fallback, color, request example)
+rule80=$(printf '%*s' 80 '' | tr ' ' '-')
+st_env=(SID=7 PROFILE=OPENROUTER MODEL=qwen/qwen3-8b THINKING=low WORKSPACE=/tmp/ws PROMPT_STATUS=1 NO_COLOR=1)
+st_line='session 7 | profile OPENROUTER | model qwen/qwen3-8b | thinking low | workspace /tmp/ws  (type /help)'
+out=$(env -u COLUMNS "${st_env[@]}" bash -c "source '$ROOT/lib/ui.sh'; ui_prompt_status" 2>&1)
+ok "$out" "${rule80}"$'\n'"${st_line}"$'\n'"${rule80}" 'prompt-status: COLUMNS unset falls back to 80'
+for badcols in abc '' 0 -5 '12x'; do
+  out=$(env "${st_env[@]}" COLUMNS="$badcols" bash -c "source '$ROOT/lib/ui.sh'; ui_prompt_status" 2>&1)
+  ok "$out" "${rule80}"$'\n'"${st_line}"$'\n'"${rule80}" "prompt-status: COLUMNS='$badcols' falls back to 80"
+done
+out=$(env "${st_env[@]}" COLUMNS=56 NO_COLOR=1 bash -c "source '$ROOT/lib/ui.sh'; ui_prompt_status" 2>&1)
+ok "$(grep -c $'\033' <<< "$out" || true)" '0' 'prompt-status: NO_COLOR gives no escape sequences'
+# the request example: 56 columns, rule / status / rule, no color
+rule56=$(printf '%*s' 56 '' | tr ' ' '-')
+ok "$(sed -n 1p <<< "$out")" "$rule56" 'prompt-status 56 cols: line 1 is a 56-hyphen rule'
+ok "$(sed -n 2p <<< "$out")" "$st_line" 'prompt-status 56 cols: line 2 is the status line'
+ok "$(sed -n 3p <<< "$out")" "$rule56" 'prompt-status 56 cols: line 3 is the same rule'
+ok "$(wc -l <<< "$out" | tr -d ' ')" '3' 'prompt-status 56 cols: exactly three lines'
+
+# pty: color on wraps each of the three lines in dim ... reset
+if command -v script > /dev/null 2>&1; then
+  pty_cmd="env -u NO_COLOR TERM=xterm SID=7 PROFILE=OPENROUTER MODEL=qwen/qwen3-8b THINKING=low WORKSPACE=/tmp/ws PROMPT_STATUS=1 COLUMNS=56 bash -c \"source '$ROOT/lib/ui.sh'; ui_prompt_status\""
+  pty_out=$(script -qec "$pty_cmd" /dev/null 2>&1 < /dev/null | tr -d '\r' || true)
+  ok "$(wc -l <<< "$pty_out" | tr -d ' ')" '3' 'prompt-status pty: three lines'
+  dim=$'\033[2m' rst=$'\033[0m'
+  # width comes from the pty size when stty reports one, so match any hyphen run
+  [[ $(sed -n 1p <<< "$pty_out") =~ ^$'\033'\[2m-+$'\033'\[0m$ ]] && r1=yes || r1=no
+  [[ $(sed -n 3p <<< "$pty_out") =~ ^$'\033'\[2m-+$'\033'\[0m$ ]] && r3=yes || r3=no
+  ok "$r1" yes 'prompt-status pty: line 1 wrapped in dim...reset'
+  ok "$(sed -n 2p <<< "$pty_out")" "${dim}${st_line}${rst}" 'prompt-status pty: line 2 wrapped in dim...reset'
+  ok "$r3" yes 'prompt-status pty: line 3 wrapped in dim...reset'
+  ok "$(sed -n 1p <<< "$pty_out")" "$(sed -n 3p <<< "$pty_out")" 'prompt-status pty: both rules identical'
+fi
 
 # thinking levels: canon, wire formats, set/show
 ok "$(thinking_canon med)" 'medium' 'thinking: canon med -> medium'
@@ -562,6 +597,80 @@ ok "$(THINKING=high THINKING_FORMAT=think thinking_json)" '{"think":"high"}' \
   'thinking: think format high'
 out=$(PROFILE=LOCAL THINKING=medium THINKING_FORMAT=reasoning_effort thinking_show)
 ok "$out" 'thinking for LOCAL: medium (format: reasoning_effort)' 'thinking: thinking_show output'
+
+# Feature: status-bar-adjustment, Property 1: Bug Condition
+# With the gate open (PROMPT_STATUS=1), ui_prompt_status must print exactly
+# three stderr lines: W hyphens, the ui_status_line text, W hyphens.
+test_prompt_status_rules_property() {
+  local seed=${UT_SEED:-$RANDOM} i n=100 w sid prof model think ws rule want got first=''
+  log "prompt-status rules property: seed=$seed iterations=$n"
+  RANDOM=$seed
+  local -a levels=('' low medium high off)
+  for (( i = 0; i < n; i++ )); do
+    w=$(( RANDOM % 400 + 1 ))
+    sid=$(( RANDOM % 1000 + 1 ))
+    prof="P$RANDOM"; model="vendor/m-$RANDOM:$(( RANDOM % 9 ))b"
+    think=${levels[RANDOM % ${#levels[@]}]}
+    ws="/tmp/ws$RANDOM"
+    rule=$(printf '%*s' "$w" '' | tr ' ' '-')
+    want=$(SID=$sid PROFILE=$prof MODEL=$model THINKING=$think WORKSPACE=$ws ui_status_line)
+    want="$rule"$'\n'"$want"$'\n'"$rule"
+    got=$(SID=$sid PROFILE=$prof MODEL=$model THINKING=$think WORKSPACE=$ws \
+          PROMPT_STATUS=1 COLUMNS=$w NO_COLOR=1 ui_prompt_status 2>&1 >/dev/null)
+    if [[ $got != "$want" ]]; then
+      first="seed=$seed iter=$i W=$w"$'\n'"got:  $got"$'\n'"want: $want"
+      break
+    fi
+  done
+  ok "$first" '' 'prompt-status: rule/status/rule block for random inputs (Property 1)'
+}
+test_prompt_status_rules_property
+
+# Feature: status-bar-adjustment, Property 2: Preservation
+# When the gate fails (PROMPT_STATUS=0, or auto without a tty on stdin/stderr),
+# ui_prompt_status prints nothing to stdout or stderr. stdin is /dev/null and
+# both streams are captured, so the auto gate is closed regardless of how the
+# suite itself was started.
+test_prompt_status_gate_property() {
+  local seed=${UT_SEED:-$RANDOM} i n=100 w sid prof model think ws mode got first=''
+  log "prompt-status gate property: seed=$seed iterations=$n"
+  RANDOM=$seed
+  local -a levels=('' low medium high off) modes=(0 auto)
+  for (( i = 0; i < n; i++ )); do
+    w=$(( RANDOM % 400 + 1 ))
+    sid=$(( RANDOM % 1000 + 1 ))
+    prof="P$RANDOM"; model="vendor/m-$RANDOM:$(( RANDOM % 9 ))b"
+    think=${levels[RANDOM % ${#levels[@]}]}
+    ws="/tmp/ws$RANDOM"
+    mode=${modes[i % 2]}
+    got=$(SID=$sid PROFILE=$prof MODEL=$model THINKING=$think WORKSPACE=$ws \
+          PROMPT_STATUS=$mode COLUMNS=$w ui_prompt_status </dev/null 2>&1)
+    if [[ -n $got ]]; then
+      first="seed=$seed iter=$i mode=$mode W=$w"$'\n'"got: $got"
+      break
+    fi
+  done
+  ok "$first" '' 'prompt-status: silent when gate fails (Property 2)'
+}
+test_prompt_status_gate_property
+
+# Preservation examples (status-bar-adjustment 3.3, 3.5, 3.6): the banner
+# prints no rule lines (no line made only of hyphens) and PROMPT_STATUS=1
+# keeps stdout empty; the status block goes to stderr only.
+status='session 7 | profile LOCAL | model qwen3-8b | workspace /tmp/ws  (type /help)'
+hyphen_lines() { grep -cE '^-+$' <<<"$1" || true; }
+out=$(SID=7 PROFILE=LOCAL MODEL=qwen3-8b WORKSPACE=/tmp/ws BANNER=1 COLUMNS=50 ui_banner 2>&1)
+ok "$out" "$status" 'banner (COLUMNS=50): output unchanged, header only'
+out=$(SID=7 PROFILE=LOCAL MODEL=qwen3-8b WORKSPACE=/tmp/ws BANNER=0 ui_banner 2>&1)
+ok "$(hyphen_lines "$out")" '0' 'banner (BANNER=0): no rule lines'
+out=$(SID=7 PROFILE=LOCAL MODEL=qwen3-8b WORKSPACE=/tmp/ws BANNER=auto ui_banner 2>&1)
+ok "$(hyphen_lines "$out")" '0' 'banner (auto, non-tty): no rule lines'
+out=$(SID=7 PROFILE=LOCAL MODEL=qwen3-8b WORKSPACE=/tmp/ws BANNER=1 COLUMNS=80 ui_banner 2>&1)
+ok "$(hyphen_lines "$out")" '0' 'banner (BANNER=1 COLUMNS=80): no rule lines'
+out=$(SID=7 PROFILE=LOCAL MODEL=qwen3-8b WORKSPACE=/tmp/ws BANNER=1 COLUMNS=50 ui_banner 2>&1)
+ok "$(hyphen_lines "$out")" '0' 'banner (COLUMNS=50): no rule lines'
+out=$(SID=7 PROFILE=LOCAL MODEL=qwen3-8b WORKSPACE=/tmp/ws PROMPT_STATUS=1 ui_prompt_status 2>/dev/null)
+ok "$out" '' 'prompt-status (PROMPT_STATUS=1): nothing on stdout'
 
 # cleanup
 rm -rf "$TD"

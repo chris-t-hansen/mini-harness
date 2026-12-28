@@ -419,6 +419,22 @@ last_req=$(sqlite3 "$DB" "SELECT request_json FROM api_calls WHERE session_id=$s
 ok "$(jq 'has("reasoning_effort")' <<<"$last_req")" 'false' \
   'S21 thinking: /thinking default omits reasoning_effort from payload'
 
+# --- S22: pty REPL shows rule / status line / rule, then the '> ' prompt ----
+PTY_REPL=$TMP/pty_repl.out
+rc=0
+printf 'status bar check\n/exit\n' | script -qec \
+  "TERM=xterm PROMPT_STATUS=1 BANNER=0 NO_COLOR=1 SPINNER=0 $ROOT/mini-harness --profile mocka" \
+  /dev/null > "$PTY_REPL" 2>&1 || rc=$?
+ok "$rc" 0 'S22 status-bar pty: REPL exit 0'
+pty_clean=$(tr -d '\r' < "$PTY_REPL" | sed $'s/\033\\[[?0-9;]*[a-zA-Z]//g')
+contains "$pty_clean" 'mock-reply from mock-a-8b' 'S22 status-bar pty: prompt reached the mock'
+# (readline adds bracketed-paste CSI codes around the prompt; stripped above)
+# first status block: rule, status line, rule, then '> ' on the next line
+blk=$(awk '/^-+$/ && !f {r=$0; getline s; getline t; getline p;
+           if (s ~ /^session [0-9]+ \| profile MOCKA \| model mock-a-8b/ && t == r && p ~ /^> /) print "yes"; else print "no";
+           f=1}' <<< "$pty_clean")
+ok "$blk" 'yes' 'S22 status-bar pty: rule, status line, same rule, then "> "'
+
 # --- wrap up ----------------------------------------------------------------
 kill "$MOCK_PID" 2>/dev/null || true
 rm -rf "$TMP"

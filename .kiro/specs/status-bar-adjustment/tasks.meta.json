@@ -1,0 +1,187 @@
+{
+  "pbtResults": {
+    "1. Write the bug condition exploration test": {
+      "status": "failed",
+      "failingExample": "seed=21625 iter=0 W=391: ui_prompt_status printed one line, \"session 262 | profile P24044 | model vendor/m-2312:4b | thinking low | workspace /tmp/ws17262  (type /help)\", with no rule above or below. Expected 391 '-' chars, the status line, then 391 '-' chars.",
+      "lastRunTimestamp": 1798426637919
+    }
+  },
+  "executionHistory": {
+    "1. Write the bug condition exploration test": [
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426603217
+      },
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426619068
+      },
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426644002
+      }
+    ],
+    "2.1 Write the property test for the failing gate": [
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426603226
+      },
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426648063
+      },
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426668924
+      }
+    ],
+    "2.2 Write example tests for the unchanged surrounding behavior": [
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426603263
+      },
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426671110
+      },
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426693113
+      }
+    ],
+    "3.1 Implement the fix in `lib/ui.sh`": [
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426603271
+      },
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426695940
+      },
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426714924
+      }
+    ],
+    "3.2 Verify the exploration test now passes": [
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426603274
+      },
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426740848
+      }
+    ],
+    "3.3 Verify the preservation tests still pass": [
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426603276
+      },
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426741237
+      }
+    ],
+    "4.1 Update the existing exact-match status-line test": [
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426603278
+      },
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426745461
+      },
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426758767
+      }
+    ],
+    "4.2 Add example tests for fallback, color, and the request example": [
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426603279
+      },
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426762125
+      },
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426840486
+      }
+    ],
+    "4.3 Update the documentation": [
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426603281
+      },
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426764358
+      },
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426841136
+      }
+    ],
+    "5. Checkpoint: full regression": [
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426603283
+      },
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426865348
+      }
+    ],
+    "2. Write the preservation tests (BEFORE implementing the fix)": [
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426693115
+      }
+    ],
+    "3. Fix the status bar rules": [
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426741243
+      }
+    ],
+    "4. Update the affected tests, add the remaining examples, and update docs": [
+      {
+        "executionId": "16950498-718c-4e6b-bfca-82d3061527c6",
+        "chatSessionId": "sess_f784d01e-7fa8-4b5b-adcd-f62e9aa9dfb9",
+        "timestamp": 1798426841139
+      }
+    ]
+  }
+}

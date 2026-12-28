@@ -781,7 +781,9 @@ variants produce exact JSON; `thinking_change` events are recorded.
 - `ui_status_line` formats the status line (`session <id> | profile <profile> |
   model <model> [| thinking <level>] | workspace <ws>  (type /help)`). On an
   interactive tty, `ui_prompt_status` prints it dimmed (`\033[2m`) right above
-  every `> ` prompt so mid-session `/profile`, `/thinking`, `/new`, and
+  every `> ` prompt, with a rule line of `-` characters above and below it
+  (terminal width from `stty size`, then `$COLUMNS`, else 80; dimmed like the
+  status line, same gating), so mid-session `/profile`, `/thinking`, `/new`, and
   `/resume` changes stay visible with zero cursor-movement tricks (skipped in
   pipes; `ui_banner` prints it once when non-tty so startup never duplicates
   it).
@@ -792,7 +794,8 @@ variants produce exact JSON; `thinking_change` events are recorded.
 header; `BANNER=1 COLUMNS=80` renders both block-letter lines + status line;
 `COLUMNS=50` falls back to the single-line header; setting `THINKING=high`
 appends `| thinking high`; `ui_prompt_status` is silent on non-tty stdin/stderr
-and prints the live profile/model/thinking status line when `PROMPT_STATUS=1`.
+and prints the live profile/model/thinking status line, with a `-` rule line
+above and below it (terminal width, 80 fallback), when `PROMPT_STATUS=1`.
 
 ### 18d. REPL error recovery, curl-failure auditing, and small-model/streaming polish
 
