@@ -13,8 +13,8 @@ sse_chat() { # $@ = shared curl args from api_chat, ending in the URL.
           # Sets RESP_JSON, API_STATUS, API_LATENCY_MS, STREAM_SHOWN
           # (1 = reply already printed live). Dies on a curl failure.
   local -a args=(-N "$@")
-  local rcfile line t0 rc d piece u i
-  local content='' reason='' usage=''
+  local rcfile line t0 rc d piece u i fr
+  local content='' reason='' usage='' finish_reason=''
   local reason_shown=0 content_started=0
   rcfile=$(mktemp)
 
@@ -60,6 +60,8 @@ sse_chat() { # $@ = shared curl args from api_chat, ending in the URL.
             printf '%s' "$piece"
           fi
         fi
+        fr=$(jq -r '.choices[0].finish_reason // empty' <<<"$d" 2>/dev/null) || fr=''
+        if [[ -n $fr ]]; then finish_reason=$fr; fi
         u=$(jq -c '.usage // empty' <<<"$d" 2>/dev/null) || u=''
         if [[ -n $u ]]; then usage=$u; fi
         ;;
@@ -99,12 +101,13 @@ sse_chat() { # $@ = shared curl args from api_chat, ending in the URL.
   # inside an object literal emits jq `empty`, which drops the whole
   # message and collapses choices to [] whenever reasoning is absent.
   RESP_JSON=$(jq -nc --arg c "$content" --arg r "$reason" \
+                      --arg fr "${finish_reason:-stop}" \
                       --argjson u "${usage:-null}" \
     '{id: "stream", object: "chat.completion",
       choices: [{index: 0,
                  message: ({role: "assistant", content: $c}
                            + (if $r != "" then {reasoning_content: $r} else {} end)),
-                 finish_reason: "stop"}],
+                 finish_reason: $fr}],
       usage: $u}')
   return 0
 }

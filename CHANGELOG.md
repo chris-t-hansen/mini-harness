@@ -5,6 +5,15 @@ All notable changes to `mini-harness` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses `0.x.y` versioning during early beta.
 
+## [0.1.01] - 2026-12-28
+
+### Changed
+- **Single-source-of-truth versioning:** Deduplicated hardcoded version strings in `lib/ui.sh` and `scripts/unit_tests.sh` so `VERSION` in `mini-harness` is the sole source of truth, and documented the release/changelog checklist in `AGENTS.md` (Ground Rule #13).
+
+### Fixed
+- **Streaming `finish_reason` capture:** Preserve `.choices[0].finish_reason` from SSE chunks in `sse_chat` (`lib/stream.sh`) instead of hardcoding `"stop"`, so `api_calls.response_json` accurately records `"length"` truncations.
+- **Clearer `max_tokens` truncation warnings:** Detect `finish_reason == "length"` or `completion_tokens >= max_tokens` in `run_turn` (`mini-harness`) and report when a response is truncated (during reasoning or mid-reply) with a `/sampling max_tokens off` hint, instead of attributing empty reasoning-only replies to stripped native tool calls.
+
 ## [0.1.0] - 2026-12-28
 
 Early beta release of the pure-Bash AI coding-agent harness (`bash` + `curl` + `jq` + `sqlite3`).

@@ -59,6 +59,11 @@ was run and passed (see the as-built notes there). Follow the steps in order
 11. Validate every model-supplied value (tool names, paths, session IDs) before use.
 12. `UI_MODE=plain` is the reference code path. Everything must work with no
     terminal and no whiptail so it stays scriptable and testable.
+13. **Versioning & changelog:** `VERSION` in `mini-harness` is the single
+    source of truth for the version string (never hardcode it elsewhere).
+    On every code update/release, bump `VERSION` in `mini-harness`, add a
+    dated entry to `CHANGELOG.md`, and run `bash -n` plus `scripts/unit_tests.sh`
+    and `scripts/e2e_tests.sh`.
 
 ## 3. Locked architectural decisions
 

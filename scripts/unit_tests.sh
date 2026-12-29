@@ -568,14 +568,15 @@ ok "$out" 'session 7 | profile LOCAL | model qwen3-8b | workspace /tmp/ws  (type
 out=$(SID=7 PROFILE=LOCAL MODEL=qwen3-8b WORKSPACE=/tmp/ws BANNER=auto ui_banner 2>&1)
 ok "$out" 'session 7 | profile LOCAL | model qwen3-8b | workspace /tmp/ws  (type /help)' \
   'banner: BANNER=auto stays compact when stderr is not a tty'
-out=$(SID=7 PROFILE=LOCAL MODEL=qwen3-8b WORKSPACE=/tmp/ws BANNER=1 COLUMNS=80 ui_banner 2>&1)
+expected_ver=$(sed -n "s/^VERSION='\([^']*\)'$/\1/p" "$ROOT/mini-harness")
+out=$(SID=7 PROFILE=LOCAL MODEL=qwen3-8b WORKSPACE=/tmp/ws VERSION=$expected_ver BANNER=1 COLUMNS=80 ui_banner 2>&1)
 contains "$out" '███╗   ███╗██╗███╗   ██╗██╗' 'banner: renders MINI block letters'
 contains "$out" '██╗  ██╗ █████╗ ██████╗ ███╗   ██╗███████╗███████╗███████╗' 'banner: renders HARNESS block letters'
-contains "$out" 'v0.1.0' 'banner: renders version under logo'
+contains "$out" "v$expected_ver" 'banner: renders version under logo'
 contains "$out" 'session 7 | profile LOCAL | model qwen3-8b | workspace /tmp/ws  (type /help)' 'banner: renders original status line'
 out=$(SID=7 PROFILE=LOCAL MODEL=qwen3-8b WORKSPACE=/tmp/ws VERSION=0.2.0 BANNER=1 COLUMNS=80 ui_banner 2>&1)
 contains "$out" 'v0.2.0' 'banner: respects VERSION variable'
-ok "$("$ROOT/mini-harness" --version)" 'mini-harness 0.1.0' 'cli: --version prints version'
+ok "$("$ROOT/mini-harness" --version)" "mini-harness $expected_ver" 'cli: --version prints version'
 out=$(SID=7 PROFILE=LOCAL MODEL=qwen3-8b WORKSPACE=/tmp/ws BANNER=1 COLUMNS=50 ui_banner 2>&1)
 ok "$out" 'session 7 | profile LOCAL | model qwen3-8b | workspace /tmp/ws  (type /help)' \
   'banner: falls back to compact header on narrow terminals'

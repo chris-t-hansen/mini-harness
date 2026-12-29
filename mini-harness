@@ -15,7 +15,7 @@ set -euo pipefail
 IFS=$'\n\t'
 
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-VERSION='0.1.0'
+VERSION='0.1.01'
 
 # --- tiny helpers (defined here, available to every sourced lib) ---------
 die() { printf 'mini-harness: %s\n' "$*" >&2; exit 1; }
@@ -149,12 +149,30 @@ run_turn() { # $1 = user text
       if [[ -n $reply ]]; then printf '%s\n' "$reply"; fi
     fi
 
+    local finish_reason req_max comp_tok hit_max=0
+    finish_reason=$(jq -r '.choices[0].finish_reason // ""' <<<"$RESP_JSON")
+    req_max=$(jq -r '.max_tokens // ""' <<<"$REQ_JSON")
+    comp_tok=$(jq -r '.usage.completion_tokens // ""' <<<"$RESP_JSON")
+    if [[ $finish_reason == length ]]; then
+      hit_max=1
+    elif [[ $req_max =~ ^[0-9]+$ && $comp_tok =~ ^[0-9]+$ ]] && (( comp_tok >= req_max )); then
+      hit_max=1
+    fi
+
     if [[ -z ${reply//[[:space:]]/} ]]; then
-      if [[ -n $thinking ]]; then
+      if (( hit_max )); then
+        if [[ -n $thinking ]]; then
+          log "warning: model hit max_tokens${req_max:+ ($req_max)} during reasoning — empty content; raise or unset max_tokens (/sampling max_tokens off)"
+        else
+          log "warning: model hit max_tokens${req_max:+ ($req_max)} — empty content; raise or unset max_tokens (/sampling max_tokens off)"
+        fi
+      elif [[ -n $thinking ]]; then
         log "warning: model returned empty content (reasoning only — it may have emitted a native tool call that the server stripped)"
       else
         log "warning: model returned empty content"
       fi
+    elif (( hit_max )); then
+      log "warning: response truncated at max_tokens${req_max:+ ($req_max)} (finish_reason=${finish_reason:-unknown}) — raise or unset max_tokens (/sampling max_tokens off)"
     fi
 
     nblocks=$(count_tool_blocks "$reply")

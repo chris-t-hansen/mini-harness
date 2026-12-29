@@ -135,7 +135,7 @@ ui_banner() { # startup title for the interactive REPL (stderr)
       fi
     fi
     if (( cols >= 60 )); then
-      local ver="v${VERSION:-0.1.0}"
+      local ver="v${VERSION:-dev}"
       local pad_m='' pad_h='' pad_v='' w=$(( cols > 80 ? 80 : cols ))
       printf -v pad_m '%*s' $(( (w - 27) / 2 )) ''
       printf -v pad_h '%*s' $(( (w - 58) / 2 )) ''
