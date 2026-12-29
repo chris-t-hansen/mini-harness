@@ -1,0 +1,152 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Create `old_version/README.md` with the level-1 title, the intro paragraph, and the `## What is in this folder` file table": [
+      {
+        "executionId": "2675d51c-6031-4ff8-a9c6-ae663bd0bac4",
+        "chatSessionId": "sess_bcba94f0-0460-4787-b477-6bbdc93d16ce",
+        "timestamp": 1798562104035
+      },
+      {
+        "executionId": "2675d51c-6031-4ff8-a9c6-ae663bd0bac4",
+        "chatSessionId": "sess_bcba94f0-0460-4787-b477-6bbdc93d16ce",
+        "timestamp": 1798562108837
+      },
+      {
+        "executionId": "2675d51c-6031-4ff8-a9c6-ae663bd0bac4",
+        "chatSessionId": "sess_bcba94f0-0460-4787-b477-6bbdc93d16ce",
+        "timestamp": 1798562125027
+      }
+    ],
+    "2.1 Write `## Bash prototype: mini-harness.sh`": [
+      {
+        "executionId": "2675d51c-6031-4ff8-a9c6-ae663bd0bac4",
+        "chatSessionId": "sess_bcba94f0-0460-4787-b477-6bbdc93d16ce",
+        "timestamp": 1798562104041
+      },
+      {
+        "executionId": "2675d51c-6031-4ff8-a9c6-ae663bd0bac4",
+        "chatSessionId": "sess_bcba94f0-0460-4787-b477-6bbdc93d16ce",
+        "timestamp": 1798562129667
+      },
+      {
+        "executionId": "2675d51c-6031-4ff8-a9c6-ae663bd0bac4",
+        "chatSessionId": "sess_bcba94f0-0460-4787-b477-6bbdc93d16ce",
+        "timestamp": 1798562146001
+      }
+    ],
+    "2.2 Write `## Python prototype: mini_harness.py`": [
+      {
+        "executionId": "2675d51c-6031-4ff8-a9c6-ae663bd0bac4",
+        "chatSessionId": "sess_bcba94f0-0460-4787-b477-6bbdc93d16ce",
+        "timestamp": 1798562104044
+      },
+      {
+        "executionId": "2675d51c-6031-4ff8-a9c6-ae663bd0bac4",
+        "chatSessionId": "sess_bcba94f0-0460-4787-b477-6bbdc93d16ce",
+        "timestamp": 1798562149358
+      },
+      {
+        "executionId": "2675d51c-6031-4ff8-a9c6-ae663bd0bac4",
+        "chatSessionId": "sess_bcba94f0-0460-4787-b477-6bbdc93d16ce",
+        "timestamp": 1798562165033
+      }
+    ],
+    "2.3 Write `## Screenshot`": [
+      {
+        "executionId": "2675d51c-6031-4ff8-a9c6-ae663bd0bac4",
+        "chatSessionId": "sess_bcba94f0-0460-4787-b477-6bbdc93d16ce",
+        "timestamp": 1798562104046
+      },
+      {
+        "executionId": "2675d51c-6031-4ff8-a9c6-ae663bd0bac4",
+        "chatSessionId": "sess_bcba94f0-0460-4787-b477-6bbdc93d16ce",
+        "timestamp": 1798562166764
+      },
+      {
+        "executionId": "2675d51c-6031-4ff8-a9c6-ae663bd0bac4",
+        "chatSessionId": "sess_bcba94f0-0460-4787-b477-6bbdc93d16ce",
+        "timestamp": 1798562176658
+      }
+    ],
+    "3.1 Write `## How they grew into the current harness`": [
+      {
+        "executionId": "2675d51c-6031-4ff8-a9c6-ae663bd0bac4",
+        "chatSessionId": "sess_bcba94f0-0460-4787-b477-6bbdc93d16ce",
+        "timestamp": 1798562104047
+      },
+      {
+        "executionId": "2675d51c-6031-4ff8-a9c6-ae663bd0bac4",
+        "chatSessionId": "sess_bcba94f0-0460-4787-b477-6bbdc93d16ce",
+        "timestamp": 1798562181607
+      },
+      {
+        "executionId": "2675d51c-6031-4ff8-a9c6-ae663bd0bac4",
+        "chatSessionId": "sess_bcba94f0-0460-4787-b477-6bbdc93d16ce",
+        "timestamp": 1798562205331
+      }
+    ],
+    "4.1 Run the shell checks from the design's Testing Strategy": [
+      {
+        "executionId": "2675d51c-6031-4ff8-a9c6-ae663bd0bac4",
+        "chatSessionId": "sess_bcba94f0-0460-4787-b477-6bbdc93d16ce",
+        "timestamp": 1798562104049
+      },
+      {
+        "executionId": "2675d51c-6031-4ff8-a9c6-ae663bd0bac4",
+        "chatSessionId": "sess_bcba94f0-0460-4787-b477-6bbdc93d16ce",
+        "timestamp": 1798562208687
+      },
+      {
+        "executionId": "2675d51c-6031-4ff8-a9c6-ae663bd0bac4",
+        "chatSessionId": "sess_bcba94f0-0460-4787-b477-6bbdc93d16ce",
+        "timestamp": 1798562236460
+      }
+    ],
+    "4.2 Confirm scope with git": [
+      {
+        "executionId": "2675d51c-6031-4ff8-a9c6-ae663bd0bac4",
+        "chatSessionId": "sess_bcba94f0-0460-4787-b477-6bbdc93d16ce",
+        "timestamp": 1798562104050
+      },
+      {
+        "executionId": "2675d51c-6031-4ff8-a9c6-ae663bd0bac4",
+        "chatSessionId": "sess_bcba94f0-0460-4787-b477-6bbdc93d16ce",
+        "timestamp": 1798562238176
+      },
+      {
+        "executionId": "2675d51c-6031-4ff8-a9c6-ae663bd0bac4",
+        "chatSessionId": "sess_bcba94f0-0460-4787-b477-6bbdc93d16ce",
+        "timestamp": 1798562244723
+      }
+    ],
+    "1. Draft the README skeleton and folder overview": [
+      {
+        "executionId": "2675d51c-6031-4ff8-a9c6-ae663bd0bac4",
+        "chatSessionId": "sess_bcba94f0-0460-4787-b477-6bbdc93d16ce",
+        "timestamp": 1798562125034
+      }
+    ],
+    "2. Write the prototype sections": [
+      {
+        "executionId": "2675d51c-6031-4ff8-a9c6-ae663bd0bac4",
+        "chatSessionId": "sess_bcba94f0-0460-4787-b477-6bbdc93d16ce",
+        "timestamp": 1798562176663
+      }
+    ],
+    "3. Write the evolution section": [
+      {
+        "executionId": "2675d51c-6031-4ff8-a9c6-ae663bd0bac4",
+        "chatSessionId": "sess_bcba94f0-0460-4787-b477-6bbdc93d16ce",
+        "timestamp": 1798562205337
+      }
+    ],
+    "4. Checkpoint: verify the README": [
+      {
+        "executionId": "2675d51c-6031-4ff8-a9c6-ae663bd0bac4",
+        "chatSessionId": "sess_bcba94f0-0460-4787-b477-6bbdc93d16ce",
+        "timestamp": 1798562244725
+      }
+    ]
+  }
+}
