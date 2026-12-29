@@ -91,7 +91,7 @@ A prototype `delete-session.sh` exists. A review of it found these gaps, which t
 3. IF the resolved Backup_Directory is inside the repository directory or inside the Workspace, THEN THE Delete_Script SHALL print an error to stderr and exit with a non-zero status without writing a Backup.
 4. THE Delete_Script SHALL create the Backup_Directory with mode 0700 when it does not exist.
 5. THE Delete_Script SHALL create each Backup file with mode 0600.
-6. THE Main_App SHALL NOT read, list, or write the Backup_Directory in any of its code paths.
+6. THE Main_App SHALL NOT read or list the Backup_Directory in any of its code paths, and SHALL write to it only through the one-time database migration in Requirement 11.4.
 7. THE Delete_Script SHALL use `${XDG_DATA_HOME:-$HOME/.local/share}/mini-harness-backups` as the permanent default Backup_Directory, and THE Delete_Script SHALL NOT use `output/` for Backups.
 8. THE repository `.gitignore` SHALL list the pattern `session-*-backup-*.json` so that a Backup copied into the repository directory is never committed.
 

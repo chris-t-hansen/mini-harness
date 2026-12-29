@@ -135,6 +135,10 @@ A same-second collision is avoided by appending `-<pid>` to the name when the ta
 
 Running `delete-session.sh --clean-orphans` backs up and removes `sessions/<n>` directories whose id no longer exists in the database (for example 1, 4, 8, 13). The legacy whole-database copy in `output/` was lost during development and the user confirmed it held only test chats, so there is no legacy-backup move.
 
+### Accepted exception: migration copy
+
+`lib/migrate.sh` (Requirement 11) writes one pre-migration copy of the database into the Backup_Directory, once per database. This is the only harness code path that touches that directory, and it never reads or lists it. The isolation test in `scripts/unit_tests.sh` excludes `migrate.sh` for this reason.
+
 ## Error Handling
 
 - Invalid arguments, absent database, or absent session: exit 1, nothing written (Req 1).
