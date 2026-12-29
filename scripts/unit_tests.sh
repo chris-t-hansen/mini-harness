@@ -725,6 +725,222 @@ ok "$(hyphen_lines "$out")" '0' 'banner (COLUMNS=50): no rule lines'
 out=$(SID=7 PROFILE=LOCAL MODEL=qwen3-8b WORKSPACE=/tmp/ws PROMPT_STATUS=1 ui_prompt_status 2>/dev/null)
 ok "$out" '' 'prompt-status (PROMPT_STATUS=1): nothing on stdout'
 
+# --- delete-session.sh (spec delete-session, task 9.1) ---------------------
+# Everything runs against mktemp dirs with explicit --db/--sessions-dir/
+# --backup-dir; the real mini-harness.db, sessions/, output/ and
+# ~/.local/share/mini-harness-backups are never touched.
+DS="$ROOT/delete-session.sh"
+DSD=$(mktemp -d)
+trap 'rm -rf "$DSD"' EXIT
+mkdir -p "$DSD/home" "$DSD/ws"
+DS_DB="$DSD/t.db" DS_SES="$DSD/sessions" DS_BK="$DSD/backups"
+
+ds_seed() { # fresh DB with sessions 1 and 2, files for 1, empty backup dir
+  rm -rf "$DS_DB" "$DS_SES" "$DS_BK"; mkdir -p "$DS_SES/1/sub" "$DS_BK"
+  sqlite3 "$DS_DB" < "$ROOT/schema.sql" >/dev/null
+  sqlite3 "$DS_DB" "
+    INSERT INTO sessions(id,title,started_at,current_model) VALUES
+      (1,'first','2020-01-01 00:00:00','m-one'),(2,'second','2020-01-01 00:00:00','m-two');
+    INSERT INTO messages(id,session_id,role,content,created_at) VALUES
+      (1,1,'user','hi','2020-01-01 00:00:00'),(2,1,'assistant','yo','2020-01-01 00:00:01'),
+      (3,2,'user','other','2020-01-01 00:00:00');
+    INSERT INTO tool_calls(session_id,message_id,name) VALUES (1,2,'bash_exec'),(NULL,2,'x'),(2,3,'y');
+    INSERT INTO api_calls(session_id,request_json) VALUES (1,'{}'),(2,'{}');
+    INSERT INTO session_events(session_id,kind) VALUES (1,'session_start');" >/dev/null
+  printf 'log one\n' > "$DS_SES/1/transcript.log"
+  printf 'nested\n' > "$DS_SES/1/sub/n.txt"
+  printf '\000\377\001bin\n' > "$DS_SES/1/blob.bin"
+  printf 'keep\n' > "$DSD/untouched"
+}
+ds_state() { # fingerprint of db + sessions dir + backup dir
+  { sqlite3 "$DS_DB" '.dump' 2>&1; find "$DS_SES" "$DS_BK" 2>&1 | sort; } | cksum
+}
+ds_run() { # args...; sets ds_rc, ds_out (stdout+stderr); stdin from /dev/null
+  ds_rc=0
+  ds_out=$(HOME="$DSD/home" XDG_DATA_HOME="$DSD/home/xdg" WORKSPACE="$DSD/ws" \
+    bash "$DS" "$@" </dev/null 2>&1) || ds_rc=$?
+}
+ds_args() { printf '%s\n' --db "$DS_DB" --sessions-dir "$DS_SES" --backup-dir "$DS_BK"; }
+ds_cmd() { # extra args...; run with the three explicit temp paths
+  local -a a; mapfile -t a < <(ds_args); ds_run "$@" "${a[@]}"
+}
+
+# argument validation: nothing may change (Req 1.1-1.6)
+ds_seed; before=$(ds_state)
+ds_cmd;                                  ok "$ds_rc" 1 'ds: missing id exits 1'
+contains "$ds_out" 'sage' 'ds: missing id prints usage'
+for bad in 0 -3 abc '1; DROP TABLE sessions' 01; do
+  ds_cmd "$bad"; ok "$ds_rc" 1 "ds: bad id '$bad' exits 1"
+done
+ds_cmd 1 --bogus;                        ok "$ds_rc" 1 'ds: unknown option exits 1'
+ds_cmd 1 2;                              ok "$ds_rc" 1 'ds: two ids exit 1'
+ds_cmd 99 --yes;                         ok "$ds_rc" 1 'ds: unknown session exits 1'
+ds_run 1 --db "$DSD/missing.db" --sessions-dir "$DS_SES" --backup-dir "$DS_BK"
+ok "$ds_rc" 1 'ds: missing DB exits 1'
+[[ ! -e $DSD/missing.db ]]; ok "$?" 0 'ds: missing DB is not created'
+ok "$(ds_state)" "$before" 'ds: invalid invocations leave db/sessions/backups unchanged'
+ds_cmd --help;                           ok "$ds_rc" 0 'ds: --help exits 0'
+contains "$ds_out" 'sage' 'ds: --help prints usage'
+ds_cmd -h;                               ok "$ds_rc" 0 'ds: -h exits 0'
+ok "$(ds_state)" "$before" 'ds: help leaves state unchanged'
+
+# summary and --dry-run (Req 2.1, 2.3)
+ds_cmd 1 --dry-run;                      ok "$ds_rc" 0 'ds: --dry-run exits 0'
+contains "$ds_out" 'first' 'ds: summary shows title'
+contains "$ds_out" 'm-one' 'ds: summary shows model'
+contains "$ds_out" '2020-01-01' 'ds: summary shows start time'
+contains "$ds_out" 'messages:       2' 'ds: summary shows message count'
+contains "$ds_out" 'tool_calls:     2' 'ds: summary counts tool_calls by session_id or message_id'
+contains "$ds_out" 'api_calls:      1' 'ds: summary shows api_calls count'
+contains "$ds_out" 'session_events: 1' 'ds: summary shows session_events count'
+contains "$ds_out" "$DS_BK/session-1-" 'ds: summary shows backup path'
+contains "$ds_out" "$DS_SES/1" 'ds: summary shows session dir'
+[[ $ds_out != *'confirm'* ]]; ok "$?" 0 'ds: --dry-run does not prompt'
+ok "$(ds_state)" "$before" 'ds: --dry-run changes nothing, writes no backup'
+
+# confirmation (Req 3.4, 3.5)
+ds_cmd 1;                                ok "$ds_rc" 3 'ds: non-tty without --yes exits 3'
+ok "$(ds_state)" "$before" 'ds: refusal writes no backup, db unchanged'
+ds_cmd 1 --yes;                          ok "$ds_rc" 0 'ds: --yes proceeds'
+ok "$(sqlite3 "$DS_DB" 'select count(*) from sessions where id=1')" 0 'ds: --yes deleted the session'
+ok "$(sqlite3 "$DS_DB" 'select count(*) from messages where session_id=2')" 1 'ds: other session kept'
+[[ ! -e $DS_SES/1 ]]; ok "$?" 0 'ds: session dir removed'
+
+# backup contents, modes, unique names (Req 4.3, 4.4, 5.4, 5.5)
+ds_seed
+ds_cmd 1 --yes; ok "$ds_rc" 0 'ds: delete for backup test'
+mapfile -t bks < <(find "$DS_BK" -maxdepth 1 -name 'session-1-*.json')
+ok "${#bks[@]}" 1 'ds: exactly one backup file'
+bk=${bks[0]:-/nonexistent}
+case $(basename "$bk") in session-1-[0-9]*.json) r=ok;; *) r=bad;; esac
+ok "$r" ok 'ds: backup name has id and timestamp'
+jq -e . "$bk" >/dev/null 2>&1; ok "$?" 0 'ds: backup parses'
+ok "$(jq -r '.source_db' "$bk")" "$DS_DB" 'ds: backup records source db path'
+[[ $(jq -r '.backed_up_at' "$bk") == 20* ]]; ok "$?" 0 'ds: backup records backup time'
+ok "$(jq -c '.tables|map_values(length)' "$bk")" \
+   '{"sessions":1,"messages":2,"tool_calls":2,"api_calls":1,"session_events":1}' 'ds: per-table counts'
+ok "$(jq -r '.tables.messages[0].content' "$bk")" hi 'ds: full column values kept'
+ok "$(jq -r '[.files[].path]|sort|join(",")' "$bk")" 'blob.bin,sub/n.txt,transcript.log' 'ds: every file incl. nested'
+ok "$(jq -r '.files[]|select(.path=="blob.bin")|.b64' "$bk" | base64 -d | od -An -tx1 | tr -d ' \n')" \
+   '00ff0162696e0a' 'ds: binary file byte-exact'
+ok "$(jq -r '.files[]|select(.path=="sub/n.txt")|.b64' "$bk" | base64 -d)" nested 'ds: nested file content'
+ok "$(stat -c %a "$bk")" 600 'ds: backup file mode 600'
+# fresh dir is created 0700
+ds_seed; rm -rf "$DS_BK"
+ds_cmd 1 --yes; ok "$ds_rc" 0 'ds: delete with absent backup dir'
+ok "$(stat -c %a "$DS_BK")" 700 'ds: backup dir created mode 700'
+# a later backup never overwrites an earlier one
+ds_seed
+ds_cmd 1 --yes
+sqlite3 "$DS_DB" "INSERT INTO sessions(id,title) VALUES (1,'again'); INSERT INTO messages(session_id,role,content) VALUES (1,'user','z');"
+ds_cmd 1 --yes; ok "$ds_rc" 0 'ds: second delete of same id'
+ok "$(find "$DS_BK" -maxdepth 1 -name 'session-1-*.json' | wc -l | tr -d ' ')" 2 'ds: two backups of same id have unique names'
+
+# default backup dir is outside the repo; dry-run creates nothing there (Req 5.1, 5.7)
+ds_seed
+ds_run 1 --dry-run --db "$DS_DB" --sessions-dir "$DS_SES"
+ok "$ds_rc" 0 'ds: dry-run with default backup dir'
+contains "$ds_out" "$DSD/home/xdg/mini-harness-backups/session-1-" 'ds: default dir is $XDG_DATA_HOME/mini-harness-backups'
+[[ $ds_out != *"$ROOT/output"* ]]; ok "$?" 0 'ds: default never uses output/'
+[[ $DSD/home/xdg != "$ROOT"* ]]; ok "$?" 0 'ds: default dir is outside the repo'
+[[ ! -e $DSD/home/xdg ]]; ok "$?" 0 'ds: dry-run did not create default backup dir'
+grep -q 'mini-harness-backups' "$DS"; ok "$?" 0 'ds: script names the mini-harness-backups default'
+
+# backup dir inside the repo or workspace is rejected (Req 5.3)
+ds_seed; before=$(ds_state)
+ds_run 1 --yes --db "$DS_DB" --sessions-dir "$DS_SES" --backup-dir "$ROOT/ds-test-never-created"
+ok "$ds_rc" 1 'ds: backup dir inside repo rejected'
+[[ ! -e $ROOT/ds-test-never-created ]]; ok "$?" 0 'ds: repo-internal backup dir not created'
+ds_run 1 --yes --db "$DS_DB" --sessions-dir "$DS_SES" --backup-dir "$DSD/ws/bk"
+ok "$ds_rc" 1 'ds: backup dir inside workspace rejected'
+[[ ! -e $DSD/ws/bk ]]; ok "$?" 0 'ds: workspace-internal backup dir not created'
+ok "$(ds_state)" "$before" 'ds: rejected backup dir leaves db and sessions unchanged'
+
+# conventions and isolation (Req 5.6, 5.8, 9.1, 9.2)
+# (lib/migrate.sh is exempt: it writes the one-time pre-AUTOINCREMENT DB backup)
+if grep -rniE 'mini-harness-backups|backup[-_]dir|delete-session' "$ROOT/mini-harness" "$ROOT"/lib/ --exclude=migrate.sh >/dev/null 2>&1; then r=found; else r=none; fi
+ok "$r" none 'ds: mini-harness and lib/ never reference the backup dir'
+if grep -qi 'python' "$DS"; then r=found; else r=none; fi
+ok "$r" none 'ds: no python in delete-session.sh'
+grep -qxF 'set -euo pipefail' "$DS"; ok "$?" 0 'ds: header has set -euo pipefail'
+grep -qxF "IFS=\$'\\n\\t'" "$DS"; ok "$?" 0 'ds: header has IFS=$'"'"'\n\t'"'"
+bash -n "$DS"; ok "$?" 0 'ds: bash -n delete-session.sh'
+if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
+  git -C "$ROOT" check-ignore -q session-1-backup-x.json; ok "$?" 0 'ds: git ignores session-*-backup-*.json'
+fi
+
+
+# --- AUTOINCREMENT ids + one-time migration (spec delete-session, task 13.1) --
+# Only temp DBs; XDG_DATA_HOME/MH_BACKUP_DIR point at temp dirs.
+MG=$(mktemp -d)
+export XDG_DATA_HOME=$MG/xdg
+OLD_SCHEMA=$MG/old_schema.sql
+git -C "$ROOT" show HEAD:schema.sql 2>/dev/null | sed 's/PRIMARY KEY AUTOINCREMENT/PRIMARY KEY/' > "$OLD_SCHEMA" || true
+[[ -s $OLD_SCHEMA ]] || sed 's/PRIMARY KEY AUTOINCREMENT/PRIMARY KEY/' "$ROOT/schema.sql" > "$OLD_SCHEMA"
+mg_old_db() { # $1 = path ; old-schema DB, sessions 1,5; messages/events; WAL on
+  rm -f "$1" "$1"-wal "$1"-shm
+  sqlite3 "$1" < "$OLD_SCHEMA" >/dev/null
+  sqlite3 "$1" "INSERT INTO sessions(id,title) VALUES(1,'a'),(5,'b');
+    INSERT INTO messages(id,session_id,role,content) VALUES(3,1,'user','x'),(9,5,'user','y');
+    INSERT INTO tool_calls(id,session_id,name) VALUES(4,5,'t');
+    INSERT INTO session_events(id,session_id,kind) VALUES(2,5,'session_start');"
+}
+mg_dump() { sqlite3 "$1" "SELECT 's',id,title FROM sessions UNION ALL SELECT 'm',id,content FROM messages UNION ALL SELECT 't',id,name FROM tool_calls UNION ALL SELECT 'e',id,kind FROM session_events ORDER BY 1,2;"; }
+
+# fresh DB gets AUTOINCREMENT on all five tables; ids are not reused
+DB=$MG/fresh.db; db_init
+n=$(sqlite3 "$DB" "SELECT count(*) FROM sqlite_master WHERE type='table' AND sql LIKE '%AUTOINCREMENT%' AND name IN ('sessions','messages','tool_calls','api_calls','session_events');")
+ok "$n" 5 'autoinc: fresh schema has AUTOINCREMENT on five tables'
+PROFILE=p MODEL=m BASE_URL=u
+session_new one; session_new two; hi=$SID
+sqlite3 "$DB" "DELETE FROM sessions WHERE id=$hi;"
+session_new three
+ok "$(( SID > hi ))" 1 'autoinc: id after deleting the highest session is strictly higher'
+mid=$(msg_add "$SID" user hi "" ""); sqlite3 "$DB" "DELETE FROM messages WHERE id=$mid;"
+mid2=$(msg_add "$SID" user hi "" "")
+ok "$(( mid2 > mid ))" 1 'autoinc: message ids are not reused either'
+
+# old-schema DB migrates: rows/ids kept, sequence >= max id, backup 0600, WAL kept
+DB=$MG/old.db; mg_old_db "$DB"; sqlite3 "$DB" "PRAGMA journal_mode=WAL;" >/dev/null
+before=$(mg_dump "$DB")
+export MH_BACKUP_DIR=$MG/bk
+WORKSPACE=$MG/ws
+db_init 2>/dev/null
+ok "$(mg_dump "$DB")" "$before" 'migrate: every row and id kept'
+ok "$(sqlite3 "$DB" "SELECT seq FROM sqlite_sequence WHERE name='sessions';")" 5 'migrate: sessions sequence = max id'
+ok "$(sqlite3 "$DB" "SELECT seq FROM sqlite_sequence WHERE name='messages';")" 9 'migrate: messages sequence = max id'
+ok "$(sqlite3 "$DB" "PRAGMA journal_mode;")" wal 'migrate: WAL mode kept'
+ok "$(sqlite3 "$DB" "SELECT count(*) FROM pragma_foreign_key_check;")" 0 'migrate: foreign_key_check clean'
+bk=("$MG"/bk/mini-harness-pre-autoincrement-*.db)
+ok "${#bk[@]}" 1 'migrate: one pre-migration backup written'
+ok "$(stat -c %a "${bk[0]}")" 600 'migrate: backup file mode 0600'
+ok "$(stat -c %a "$MG/bk")" 700 'migrate: backup dir mode 0700'
+ok "$(mg_dump "${bk[0]}")" "$before" 'migrate: backup holds the pre-migration rows'
+ok "$(sqlite3 "${bk[0]}" "SELECT count(*) FROM sqlite_master WHERE sql LIKE '%AUTOINCREMENT%';")" 0 'migrate: backup has the OLD schema'
+sqlite3 "$DB" "DELETE FROM sessions WHERE id=5;"; session_new after
+ok "$(( SID > 5 ))" 1 'migrate: deleted max id (5) is not reused after migration'
+
+# second run is a no-op (no new backup, same rows)
+db_init 2>/dev/null
+bk=("$MG"/bk/mini-harness-pre-autoincrement-*.db)
+ok "${#bk[@]}" 1 'migrate: second run writes no second backup'
+
+# failure path: blocker table makes the rebuild fail -> DB unchanged, rc 1
+DB=$MG/fail.db; mg_old_db "$DB"; sqlite3 "$DB" "CREATE TABLE messages_new(x);"
+before=$(sqlite3 "$DB" ".dump")
+rc=0; migrate_autoincrement 2>/dev/null || rc=$?
+ok "$rc" 1 'migrate: failure returns 1'
+ok "$(sqlite3 "$DB" ".dump")" "$before" 'migrate: failure rolls back and leaves DB unchanged'
+# backup dir inside the repo is refused before anything is touched
+DB=$MG/refuse.db; mg_old_db "$DB"; before=$(sqlite3 "$DB" ".dump")
+rc=0; MH_BACKUP_DIR=$ROOT/should-not-exist migrate_autoincrement 2>/dev/null || rc=$?
+ok "$rc" 1 'migrate: backup dir inside repo is refused'
+[[ ! -e $ROOT/should-not-exist ]]; ok "$?" 0 'migrate: refused backup dir not created'
+ok "$(sqlite3 "$DB" ".dump")" "$before" 'migrate: refusal leaves DB unchanged'
+bash -n "$ROOT/lib/migrate.sh"; ok "$?" 0 'migrate: bash -n lib/migrate.sh'
+unset MH_BACKUP_DIR XDG_DATA_HOME
+rm -rf "$MG"
+
 # cleanup
 rm -rf "$TD"
 

@@ -1,0 +1,410 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Replace the prototype with a bash skeleton": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564789098
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564795663
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564908665
+      }
+    ],
+    "1.2 Add input validation and the sqlite wrapper": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564789103
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564913107
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564949469
+      }
+    ],
+    "2.1 Implement `check_backup_dir`": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564789108
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564954126
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564983346
+      }
+    ],
+    "2.2 Update `.gitignore`": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564789110
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564914439
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564949821
+      }
+    ],
+    "3.1 Implement `summary` and `--dry-run`": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564789113
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564986894
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798565012058
+      }
+    ],
+    "3.2 Implement `confirm` and the recent-activity warning": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564789115
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798565017320
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798565042477
+      }
+    ],
+    "4.1 Implement `export_backup`": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564789116
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798565047697
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798565107435
+      }
+    ],
+    "4.2 Implement `verify_backup`": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564789118
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798565111812
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798565149880
+      }
+    ],
+    "5.1 Implement `delete_session`": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564789120
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798565155344
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798565227745
+      }
+    ],
+    "5.2 Remove the session directory and report": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564789146
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798565232100
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798565260903
+      }
+    ],
+    "6.1 Implement `restore_backup`": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564789162
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798565266067
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798565393535
+      }
+    ],
+    "7.1 Implement `move_legacy_backup`": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564789168
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798565398175
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798565424510
+      }
+    ],
+    "7.2 Implement `--clean-orphans`": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564789173
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798565430857
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798565512032
+      }
+    ],
+    "8. Checkpoint: script runs end to end": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564789178
+      },
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798565517097
+      },
+      {
+        "executionId": "d3171d14-cc80-4820-a46c-0386d2f7a0e3",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798566047680
+      }
+    ],
+    "9.1 Add the `delete-session` section to `scripts/unit_tests.sh`": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564789182
+      },
+      {
+        "executionId": "d3171d14-cc80-4820-a46c-0386d2f7a0e3",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798566054359
+      },
+      {
+        "executionId": "d3171d14-cc80-4820-a46c-0386d2f7a0e3",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798566178044
+      }
+    ],
+    "9.2 Add the delete and restore scenarios to `scripts/e2e_tests.sh`": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564789187
+      },
+      {
+        "executionId": "d3171d14-cc80-4820-a46c-0386d2f7a0e3",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798566058870
+      },
+      {
+        "executionId": "d3171d14-cc80-4820-a46c-0386d2f7a0e3",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798566178258
+      }
+    ],
+    "10.1 Bump `VERSION` in `mini-harness`, add a dated `CHANGELOG.md` entry, and update README usage for `delete-session.sh`": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564789206
+      },
+      {
+        "executionId": "d3171d14-cc80-4820-a46c-0386d2f7a0e3",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798566182586
+      },
+      {
+        "executionId": "d3171d14-cc80-4820-a46c-0386d2f7a0e3",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798566225387
+      }
+    ],
+    "11. Run the one-time cleanup on the real data": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564789212
+      },
+      {
+        "executionId": "d3171d14-cc80-4820-a46c-0386d2f7a0e3",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798566233019
+      },
+      {
+        "executionId": "d3171d14-cc80-4820-a46c-0386d2f7a0e3",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798566287093
+      }
+    ],
+    "12. Final checkpoint: all tests pass": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564789217
+      },
+      {
+        "executionId": "d3171d14-cc80-4820-a46c-0386d2f7a0e3",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798566290604
+      },
+      {
+        "executionId": "d3171d14-cc80-4820-a46c-0386d2f7a0e3",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798566322942
+      }
+    ],
+    "1. Script skeleton, argument parsing, and validation": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564949472
+      }
+    ],
+    "2. Backup directory safety": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798564983352
+      }
+    ],
+    "3. Summary, dry run, and confirmation": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798565042484
+      }
+    ],
+    "4. Backup export and verification": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798565149887
+      }
+    ],
+    "5. Transactional delete and cleanup": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798565260909
+      }
+    ],
+    "6. Restore mode": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798565393543
+      }
+    ],
+    "7. Cleanup of earlier deletes and the legacy backup": [
+      {
+        "executionId": "3f1c098e-9f60-42d7-83e0-eb0932f89e86",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798565512039
+      }
+    ],
+    "9. Tests": [
+      {
+        "executionId": "d3171d14-cc80-4820-a46c-0386d2f7a0e3",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798566178282
+      }
+    ],
+    "10. Release housekeeping": [
+      {
+        "executionId": "d3171d14-cc80-4820-a46c-0386d2f7a0e3",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798566225395
+      }
+    ],
+    "13.1 Add AUTOINCREMENT to `schema.sql` and a one-time migration in `db_init`": [
+      {
+        "executionId": "ef7039f0-0858-4852-be5f-ae82b25b6343",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798567561015
+      },
+      {
+        "executionId": "ef7039f0-0858-4852-be5f-ae82b25b6343",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798567743350
+      }
+    ],
+    "13. Never reuse IDs": [
+      {
+        "executionId": "ef7039f0-0858-4852-be5f-ae82b25b6343",
+        "chatSessionId": "sess_5b456509-5633-4db7-8012-e598cc600513",
+        "timestamp": 1798567743357
+      }
+    ]
+  }
+}

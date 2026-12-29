@@ -5,6 +5,19 @@ All notable changes to `mini-harness` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses `0.x.y` versioning during early beta.
 
+## [0.1.04] - 2026-12-29
+
+### Changed
+- **Ids are never reused:** `schema.sql` now declares `id INTEGER PRIMARY KEY AUTOINCREMENT` on `sessions`, `messages`, `tool_calls`, `api_calls` and `session_events`, so deleting the highest-numbered session no longer lets the next one take its id (a `delete-session.sh` backup can always be restored).
+
+### Added
+- **One-time migration (`lib/migrate.sh`, called from `db_init`):** an existing database whose tables lack `AUTOINCREMENT` is first copied (`VACUUM INTO`, WAL-safe) to `${XDG_DATA_HOME:-~/.local/share}/mini-harness-backups/mini-harness-pre-autoincrement-<timestamp>.db` (dir 0700, file 0600; `MH_BACKUP_DIR` overrides; refused inside the repo/workspace), then rebuilt in a single transaction with ids preserved and sequences set to at least the highest id. Any failure rolls back, leaves the database unchanged and stops the start with an error. Later starts are no-ops.
+
+## [0.1.03] - 2026-12-29
+
+### Added
+- **`delete-session.sh`:** Safe, standalone session deletion. Requires typing the session id to confirm (skip with `--yes`), writes a verified JSON backup outside the workspace at `${XDG_DATA_HOME:-~/.local/share}/mini-harness-backups` before touching anything, then removes the session's rows and its `sessions/<id>/` directory files in a single SQLite transaction. `--restore <backup.json>` re-creates a deleted session, `--clean-orphans` backs up and removes session directories that have no database row, and `--dry-run` shows the plan without changing anything. `.gitignore` gains `session-*-backup-*.json` so stray backups are never committed.
+
 ## [0.1.02] - 2026-12-28
 
 ### Changed

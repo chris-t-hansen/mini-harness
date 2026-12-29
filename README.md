@@ -292,6 +292,30 @@ starter skills: `code-review`, `debug`, `test-first`, `refactor`,
 `git-commit`, `explore`, `bash-pitfalls`. Write your own by dropping a file
 in `skills/` — no registration step.
 
+### Deleting sessions
+
+`./delete-session.sh <id>` deletes one session. It asks you to type the id
+to confirm (`--yes` skips the prompt), first writes a verified JSON backup to
+`${XDG_DATA_HOME:-~/.local/share}/mini-harness-backups` (outside the
+workspace), then removes the session's rows and its `sessions/<id>/` files in
+a single transaction.
+
+```bash
+./delete-session.sh 12 --dry-run             # show the plan, change nothing
+./delete-session.sh 12                       # confirm by typing 12
+./delete-session.sh --restore <backup.json>  # bring a deleted session back
+./delete-session.sh --clean-orphans          # remove session dirs with no DB row
+```
+
+
+Other options: `--db`, `--backup-dir`, `--sessions-dir`. Backup files match
+`session-*-backup-*.json` in `.gitignore`.
+
+Ids are never reused (`AUTOINCREMENT`). The first start after upgrading to 0.1.04
+migrates an older `mini-harness.db` automatically, after copying it to
+`${XDG_DATA_HOME:-~/.local/share}/mini-harness-backups/mini-harness-pre-autoincrement-<timestamp>.db`.
+
+
 ## Project layout
 
 ```
@@ -307,11 +331,13 @@ lib/edit.sh        tool_edit_file (literal find/replace + diff receipt)
 lib/tags.sh        @file / @file:start-end prompt tagging (jailed, budget-capped)
 lib/skills.sh      skills index, rendering, use_skill
 lib/db.sh          schema, inserts, payload rebuild, context trimmer
+lib/migrate.sh     one-time AUTOINCREMENT migration of an older database (pre-migration backup first)
 lib/prompt.sh      system prompt assembly, skills index injection
 lib/ui.sh          UI_MODE detection, geometry, tty checks, startup banner, prompt status
 lib/widgets.sh     the seven dialog widgets + plain fallbacks
 lib/repl_cmds.sh   REPL commands: pickers, /models, /prompt, /key, /transcript
 schema.sql         SQLite schema
+delete-session.sh  safe session deletion with verified backup, --restore, --clean-orphans
 skills/            markdown skill files
 favorites.txt      your starred models per profile (gitignored)
 system_prompt.txt  /prompt-edited persona override (gitignored)
