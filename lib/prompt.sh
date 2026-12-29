@@ -38,7 +38,7 @@ system_prompt() {
   fi
 
   # --- tool protocol (build steps 5-7) ---
-  p+=$'\n\n'"You can run commands and edit files in the user's workspace. To call a tool, reply with exactly one fenced block (nothing after it):
+  p+=$'\n\n'"You can run commands and edit files in the user's workspace. To call a tool, put the opening \`\`\`tool fence on its own line (nothing before it on that line, and nothing after the closing \`\`\`):
 
 \`\`\`tool
 {\"name\":\"bash_exec\",\"args\":{\"cmd\":\"ls -l\"}}
@@ -53,7 +53,7 @@ Tools (args are a JSON object; paths are workspace-relative):
 - use_skill {\"skill\"} — load a skill body from the index above; it arrives as your next message prefixed [skill: name] — follow it for the rest of the task
 
 Rules:
-- Emit at most one \`\`\`tool block per turn, with the JSON object on a single line, and STOP immediately after the closing \`\`\`. Never write, guess, or simulate tool output yourself — the harness runs the tool and sends the real result in the next user message.
+- Emit at most one \`\`\`tool block per turn. The opening \`\`\`tool fence MUST start on its own line (never glued to the end of a sentence; put a newline before it or omit leading prose), with the JSON object on a single line, and STOP immediately after the closing \`\`\`. Never write, guess, or simulate tool output yourself — the harness runs the tool and sends the real result in the next user message.
 - Only these tools exist: $(printf '%s ' "${TOOL_WHITELIST[@]}").
 - Mutating tools (bash_exec, write_file, edit_file) need the user's approval. A refusal looks like [tool bash_exec refused] ... — never retry the identical call: explain what you want and let the user decide.
 - User messages may include [attached file: ...] blocks from @file tags; use those contents directly instead of calling read_file on the same lines again.

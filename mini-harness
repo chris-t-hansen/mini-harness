@@ -15,7 +15,7 @@ set -euo pipefail
 IFS=$'\n\t'
 
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-VERSION='0.1.01'
+VERSION='0.1.02'
 
 # --- tiny helpers (defined here, available to every sourced lib) ---------
 die() { printf 'mini-harness: %s\n' "$*" >&2; exit 1; }

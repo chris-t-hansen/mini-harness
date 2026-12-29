@@ -5,6 +5,11 @@ All notable changes to `mini-harness` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses `0.x.y` versioning during early beta.
 
+## [0.1.02] - 2026-12-28
+
+### Changed
+- **Stricter tool-fence prompt guidance:** Clarified in `system_prompt` (`lib/prompt.sh`) that the opening ```` ```tool ```` fence must start on its own line (never glued to the end of a prose sentence) so models emit valid fenced tool blocks without relaxing the parser.
+
 ## [0.1.01] - 2026-12-28
 
 ### Changed
