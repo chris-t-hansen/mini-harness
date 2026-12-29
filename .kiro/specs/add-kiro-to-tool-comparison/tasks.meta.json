@@ -1,0 +1,227 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Confirm `git status` is clean for `TOOL_COMPARISON.md` and capture the original with `git show HEAD:TOOL_COMPARISON.md` to a temp file": [
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798569958253
+      },
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798569963656
+      },
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798570003448
+      }
+    ],
+    "1.2 Re-fetch `https://kiro.dev/docs/reference/built-in-tools/` and confirm the tool list used for the cell text and the ~19 count": [
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798569958257
+      },
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798569965824
+      },
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798570003975
+      }
+    ],
+    "2.1 Insert the `Kiro-CLI` header cell and a `:---` delimiter cell after the Claude Code column": [
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798569958260
+      },
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798570008063
+      },
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798570017509
+      }
+    ],
+    "2.2 Insert a Kiro-CLI cell after the Claude Code cell in each of the 13 Metric_Rows, using the cell text in the design and the existing format conventions": [
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798569958264
+      },
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798570022587
+      },
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798570039899
+      }
+    ],
+    "2.3 Add the italic verification-date line below the table": [
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798569958265
+      },
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798570043882
+      },
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798570066870
+      }
+    ],
+    "3.1 Update the title and intro to seven harnesses, and add the Kiro-CLI bullet between Claude Code and Antigravity": [
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798569958267
+      },
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798570024961
+      },
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798570040412
+      }
+    ],
+    "3.2 Revise takeaways 1–4 for Kiro-CLI and add the new takeaway on spec-driven workflow, steering, and hooks": [
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798569958268
+      },
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798570046602
+      },
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798570066451
+      }
+    ],
+    "4.1 Write and run a throwaway shell check script covering the structural checks in the design's Testing Strategy: cell counts, header position, no empty or placeholder Kiro cells, Existing_Columns identical to `HEAD`, takeaways and intro text": [
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798569958271
+      },
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798570071753
+      },
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798570115145
+      }
+    ],
+    "4.2 Review the rendered text by eye for style and factual consistency with the reference page": [
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798569958273
+      },
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798570074218
+      },
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798570115664
+      }
+    ],
+    "5. Checkpoint: confirm all checks pass and `git diff --name-only` lists only `TOOL_COMPARISON.md`": [
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798569958274
+      },
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798570118828
+      },
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798570139789
+      }
+    ],
+    "6.1 Stage `TOOL_COMPARISON.md` by name and commit with the subject and body from the design (subject at most 72 characters)": [
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798569958276
+      },
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798570143672
+      },
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798570152577
+      }
+    ],
+    "1. Prepare the baseline": [
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798570003980
+      }
+    ],
+    "3. Edit the opening and takeaways": [
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798570066453
+      }
+    ],
+    "2. Edit the comparison table": [
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798570066878
+      }
+    ],
+    "4. Verify": [
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798570115669
+      }
+    ],
+    "6. Commit": [
+      {
+        "executionId": "5bf692d2-21c4-4a3b-91ba-f7e0e810d4ba",
+        "chatSessionId": "sess_1a116e13-a0af-4c78-a10f-23b33fe88133",
+        "timestamp": 1798570152579
+      }
+    ]
+  }
+}
