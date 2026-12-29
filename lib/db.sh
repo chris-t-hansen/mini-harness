@@ -1,8 +1,11 @@
 # shellcheck shell=bash
 # db.sh — schema init, session/message helpers, context rebuild + trimmer.
 
+source "$ROOT/lib/migrate.sh"   # one-time AUTOINCREMENT migration
+
 db_init() {
   [[ -f $DB ]] || : > "$DB"
+  migrate_autoincrement || die "database migration failed; database left unchanged (see log above)"
   sqlite3 "$DB" < "$ROOT/schema.sql" > /dev/null
 }
 

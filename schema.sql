@@ -2,7 +2,7 @@
 PRAGMA journal_mode=WAL;
 
 CREATE TABLE IF NOT EXISTS sessions (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   started_at TEXT DEFAULT (datetime('now')),
   title TEXT,
   cwd TEXT,
@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 
 CREATE TABLE IF NOT EXISTS messages (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   session_id INTEGER NOT NULL REFERENCES sessions(id),
   role TEXT NOT NULL,        -- system|user|assistant (tool results are user text)
   content TEXT,
@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 
 CREATE TABLE IF NOT EXISTS tool_calls (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   session_id INTEGER,
   message_id INTEGER,
   name TEXT, args_json TEXT, result TEXT,
@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS tool_calls (
 );
 
 CREATE TABLE IF NOT EXISTS api_calls (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   session_id INTEGER,
   request_json TEXT, response_json TEXT,
   http_status INTEGER,
@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS api_calls (
 );
 
 CREATE TABLE IF NOT EXISTS session_events (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   session_id INTEGER,
   kind TEXT,                 -- session_start | profile_switch | ...
   detail_json TEXT,
