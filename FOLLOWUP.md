@@ -88,3 +88,20 @@ High-ROI follow-up ideas focused on the project's two core goals:
 **DoD:**
 - Quota rotation succeeds against real Qwen endpoints without triggering consecutive-role 400 errors.
 - `rotator/tests/rotator_tests.sh` updated to cover the chosen behavior.
+
+---
+
+## 6. Resolve symlinks for `ROOT` (`realpath`) so `mini-harness` can be symlinked into `PATH`
+
+**Why:** `mini-harness` currently computes `ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)`, which does not follow symlinks. Creating a symlink such as `~/.local/bin/mini-harness -> /path/to/mini-harness/mini-harness` sets `ROOT` to `~/.local/bin`, breaking `source "$ROOT/lib/..."`, `DB`, `TRANSCRIPT_DIR`, and `.env` resolution.
+
+**Proposed design:**
+- Resolve `${BASH_SOURCE[0]}` through symlinks before taking its directory, e.g.:
+  `ROOT=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")` (or `readlink -f`, which is already relied on alongside `realpath` in `mini-harness` / `lib/tools.sh`).
+- Document symlinking into `~/.local/bin` as a supported install option in `README.md` (preserving the repo's `mini-harness.db`, `sessions/`, and `.env` while keeping `WORKSPACE=.` relative to `$PWD`).
+
+**Files:** `mini-harness`, `README.md`, `scripts/e2e_tests.sh`.
+
+**DoD:**
+- Invoking `mini-harness` via a symlink from another directory loads `lib/*.sh`, `.env`, `mini-harness.db`, and `sessions/` from the real repo directory while resolving `WORKSPACE=.` to the caller's `$PWD`.
+- Covered by an offline test in `scripts/e2e_tests.sh`.
