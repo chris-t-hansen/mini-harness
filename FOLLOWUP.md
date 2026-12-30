@@ -105,3 +105,84 @@ High-ROI follow-up ideas focused on the project's two core goals:
 **DoD:**
 - Invoking `mini-harness` via a symlink from another directory loads `lib/*.sh`, `.env`, `mini-harness.db`, and `sessions/` from the real repo directory while resolving `WORKSPACE=.` to the caller's `$PWD`.
 - Covered by an offline test in `scripts/e2e_tests.sh`.
+
+---
+
+## 7. Medium permission mode: auto-approve workspace file writes/edits, keep `bash_exec` gated
+
+**Why:** The approval gate today is all-or-nothing: `--yolo`/`YOLO=1` skips it for every mutating tool (`bash_exec`, `write_file`, `edit_file`), and non-interactive runs without it deny all of them. There is no middle setting for the common case "let the model create/edit files inside the workspace freely, but still ask before running shell commands". Forcing `--yolo` to get unattended file edits also switches off the approval gate for `bash_exec`, which most users would not want.
+
+**Proposed design:**
+- Add a medium permission level (name TBD, e.g. `APPROVE_FILES=1` env var or `--approve-files` flag) that auto-approves `write_file` and `edit_file` **only after `jail()` passes** (resolved path inside `$WORKSPACE`).
+- `bash_exec` keeps requiring approval exactly as today (interactive prompt / whiptail dialog, denied when non-interactive without `--yolo`).
+- The path jail, denylist, overwrite guard, and `tool_calls` audit logging stay unchanged — auto-approval happens inside `approve()` or at the `write_file`/`edit_file` call sites, never by skipping the hard refusal layers.
+- `--yolo` remains the highest level and still bypasses everything except the jail/denylist.
+
+**Files:** `lib/tools.sh` (`approve()`), `lib/files.sh`, `lib/edit.sh`, `mini-harness` (flag parsing + usage), `.env.example`, `README.md`, `scripts/unit_tests.sh`.
+
+**DoD:**
+- With the medium mode on, `write_file`/`edit_file` inside the workspace execute without prompting (approved=1 audited); `bash_exec` still prompts interactively and is denied non-interactively.
+- A jail violation (`../../etc/passwd`) is still refused even in medium mode.
+- `--yolo` behavior is unchanged; unit tests cover all three permission levels.
+
+---
+
+## 8. Require an explicit `-o`/`--oneshot` flag for one-shot prompts
+
+**Why:** Today any positional argument triggers a full one-shot turn (`./mini-harness "write a file that says hello"`), complete with the tool loop (`bash_exec`, `write_file`, `edit_file`). A one-shot invocation is easy to trigger accidentally — from a shell script, an alias, an IDE keybinding, or a pasted command — and once running it can spend API tokens and execute tool calls (with `--yolo`, without any prompt at all). An explicit opt-in flag makes the potentially destructive action deliberate and visible in the command line, the same way other tools require explicit flags for one-shot/print modes.
+
+**Proposed design:**
+- Require `-o <prompt>` / `--oneshot <prompt>` to run a one-shot turn; positional arguments no longer implicitly start one.
+- With no prompt flag, the REPL starts as today (or prints usage if stdin is non-interactive and no action flag is given).
+- Positional-args compatibility option to decide during implementation: either a hard error with a usage hint (`unknown one-shot invocation; did you mean -o "..."?`) or a deprecated warning that still runs. Lean toward the hard error for safety.
+- Update the usage text, README examples, and all existing one-shot invocations in the test suites to use `-o`.
+
+**Files:** `mini-harness` (arg parsing + usage), `README.md`, `scripts/e2e_tests.sh`, `scripts/unit_tests.sh`.
+
+**DoD:**
+- `./mini-harness "do something"` (positional only) does not execute a turn; it fails with a clear hint pointing to `-o`.
+- `./mini-harness -o "do something"` runs the one-shot turn exactly as today's positional form does.
+- REPL startup with no arguments is unchanged; all other flags (`--resume`, `--profile`, `--yolo`, etc.) behave as before.
+- `scripts/e2e_tests.sh` one-shot scenarios updated to the `-o` form and passing.
+
+---
+
+## 9. Up/down arrow command history in the REPL, recalled from SQLite session logs
+
+**Why:** The REPL reads input with `IFS= read -r -e -p '> '` (`mini-harness:211`), which enables readline line editing — but nothing ever populates the readline history list (no `history -s`, no HISTFILE handling anywhere in the code; AGENTS.md step 10 mentions `history -s`, but it is not present). As a result, ↑/↓ have no entries to cycle through, and users must retype repeated prompts or REPL commands (`/profile`, `/thinking`, `/sampling`, …) by hand. Since SQLite already preserves every session's messages (locked decision 1: SQLite is the transcript), the session logs are a natural recall source — no separate history file needed.
+
+**Proposed design:**
+- At REPL startup (and on `/resume` / `/new`), seed readline's history list from SQLite — `SELECT content FROM messages WHERE session_id=$SID AND role='user' ORDER BY id` (current session; optionally all sessions) — feeding entries via `history -s`. ↑/↓ then use readline's native cycling and editing.
+- Also `history -s` each line as typed, so the current session's exact raw input is always recallable.
+- Caveats to handle during implementation:
+  - Tool results and skill injections are stored as **user-role rows** too (`[tool ...]`, `[skill: ...]` prefixes) — they must be filtered out, or recall will cycle through tool-output blobs.
+  - `run_turn` expands `@file` tags **before** `msg_add` (`mini-harness:116-117`), so the stored user row holds the expanded `[attached file: ...]` dump, not the raw `@file` prompt. Raw-prompt fidelity for older entries would need either filtering those rows or storing the raw prompt alongside (small schema addition).
+- The non-tty path (`read -r` without `-e`) stays unchanged — history applies to interactive reads only.
+
+**Files:** `mini-harness` (REPL loop), `lib/db.sh` (recall query), possibly `schema.sql` (raw-prompt column), `README.md`, `scripts/e2e_tests.sh` (pty test via `script -qec` sending arrow keys).
+
+**DoD:**
+- In a pty, ↑ recalls earlier user prompts from the current session's SQLite log and ↓ moves forward; entries typed this session are exact.
+- Tool-result and `[attached file: ...]` rows do not pollute the recall list.
+- Piped/non-interactive input behavior is unchanged.
+
+---
+
+## 10. Tab completion for `/` commands in the REPL
+
+**Why:** The REPL has a growing set of slash commands (`/profile`, `/models`, `/sampling`, `/thinking`, `/use`, `/skills`, `/usage`, `/prompt`, `/key`, `/transcript`, `/resume`, …), but each must be typed in full — easy to fumble, and undiscoverable for new users. Completion turns the REPL's own command list into discoverable documentation: type `/us` + Tab and the line becomes `/usage`.
+
+**Proposed design:**
+- Complete against the REPL's command table in `mini-harness` / `lib/repl_cmds.sh` — make that table the single source of truth (e.g. a `REPL_COMMANDS` array) so usage text, dispatch, and completion cannot drift apart.
+- Implementation note: `read -r -e` does **not** directly support bash programmable completion (`complete -F` only works in the interactive shell loop). Options to evaluate:
+  1. Manual TAB handling — read keystrokes when the line starts with `/` and complete against the command list (most control, most code);
+  2. A small shared interactive-input helper that both this item and item 9 (history recall) can build on.
+- Unique prefix completes inline; ambiguous prefix lists the matches (or beeps, readline-style); non-`/` input and the non-tty path are untouched.
+- Optionally extend later to argument completion (profile names for `/profile`, skill names for `/use`) — out of scope for the initial item.
+
+**Files:** `mini-harness` (REPL loop + command table), `lib/repl_cmds.sh`, `README.md`, `scripts/e2e_tests.sh` (pty test via `script -qec` sending `/us\t`).
+
+**DoD:**
+- In a pty, `/us` + Tab completes to `/usage`; an ambiguous prefix (e.g. `/s`) lists or cycles the matching commands.
+- The completion candidates always match the commands the REPL actually dispatches (single command table).
+- Piped/non-interactive input behavior is unchanged.
