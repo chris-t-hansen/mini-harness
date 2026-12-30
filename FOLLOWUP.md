@@ -186,3 +186,24 @@ High-ROI follow-up ideas focused on the project's two core goals:
 - In a pty, `/us` + Tab completes to `/usage`; an ambiguous prefix (e.g. `/s`) lists or cycles the matching commands.
 - The completion candidates always match the commands the REPL actually dispatches (single command table).
 - Piped/non-interactive input behavior is unchanged.
+
+---
+
+## 11. Name sessions: `/name` REPL command and `--title` flag
+
+**Why:** Sessions have a `title` column that shows up in the `/resume` picker and `sessions_list`, but there is no way to set or change it. One-shot mode auto-titles from the first word of the prompt (`session_new "$first"`, `mini-harness:390` — `./mini-harness "say pong"` titles the session `say`), and REPL `/new` always creates `untitled` sessions (`mini-harness:219`). After a few sessions everything is called `untitled` or some arbitrary first word, making the resume picker useless for finding a session by topic. Naming is a small, purely local feature (SQLite is the source of truth) with no provider interaction.
+
+**Proposed design:**
+- `session_rename()` helper in `lib/db.sh`: `UPDATE sessions SET title=... WHERE id=$SID`, reusing the existing `sql_str()` escaping and the same 44-char truncation as `session_new`.
+- REPL `/name <title>` sets the current session's title; `/name` with no argument prints the current title. Thin wrapper in `lib/repl_cmds.sh`, same pattern as `/prompt`.
+- One-shot flag `--title <title>` for explicitly naming a new session (overrides the automatic first-word default). Existing auto-title behavior stays as the fallback when no flag is given.
+- Optionally, let the agent name the session itself if the user prefers: a `name_session` tool (validated like other tools, audited in `tool_calls`) or an automatic title suggestion after the first turn, so the model can title the session from the conversation instead of the human typing `/name`.
+- Optionally log a `session_rename` row in `session_events` (replay-only metadata, same pattern as `profile_switch`) so renames are auditable.
+
+**Files:** `lib/db.sh` (`session_rename`), `lib/repl_cmds.sh` (`/name`), `mini-harness` (flag parsing + usage), `README.md`, `scripts/unit_tests.sh`.
+
+**DoD:**
+- `/name fix login redirect` sets the title; it appears in the `/resume` picker and `sessions_list` output.
+- `/name` with no argument prints the current title; `/name` after `/new` shows `untitled` until set.
+- Titles are escaped and truncated exactly like `session_new` (44 chars, `sql_str()` quoting) — a title containing `'`, `"`, or SQL metacharacters cannot break the query.
+- `--title "my session"` on a one-shot invocation names the new session explicitly, overriding the first-word default.
