@@ -2,3 +2,5 @@ rotator.db*
 rotator.env
 rotator.log
 models.txt
+images.tsv
+extras/logs/

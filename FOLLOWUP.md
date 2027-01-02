@@ -281,3 +281,21 @@ High-ROI follow-up ideas focused on the project's two core goals:
 - `/prompt` editing updates the stored system row; the next turn's outbound payload reflects the edit.
 - `/profile` switch updates the provider footer in the system row.
 - `use_skill` still works as today (skill body arrives as a `[skill: ...]` user message, no system-row change).
+
+---
+
+## 16. Extract `rotator/` into its own standalone repository
+
+**Why:** `rotator/` has grown beyond a `mini-harness` helper into a standalone Qwen/DashScope free-tier quota proxy + multimodal CLI toolkit (`rotator-serve`, `rotator-handle`, `rotator-models`, `extras/{gen-image,embed,ocr,vision,translate,transcribe}.sh`) that works with any OpenAI-compatible client and does not require `mini-harness` at all. Splitting it into its own repo (e.g., `qwen-free-rotator`) improves GitHub discoverability, keeps `mini-harness` focused on its core provider-agnostic coding-agent mission, and gives `rotator` independent versioning and releases.
+
+**Proposed design:**
+- Extract `rotator/` with its full commit history via `git subtree split --prefix=rotator -b rotator-split` and push to a new standalone repository.
+- In the new repo, gate the optional `mini-harness` integration test in `tests/rotator_tests.sh` on whether a `mini-harness` binary is present (`[[ -x ${MINI_HARNESS:-../mini-harness/mini-harness} ]]`) so the standalone test suite runs with zero external repo assumptions.
+- Update the standalone `README.md` to position it as a general OpenAI-compatible Qwen free-tier rotator (with `mini-harness` listed as one example client).
+- Remove `rotator/` from `mini-harness` and replace any references in `README.md` with a link to the new repository.
+
+**Files:** `rotator/` (extracted), `rotator/tests/rotator_tests.sh` (gate harness integration test), `README.md` (link to standalone repo).
+
+**DoD:**
+- Standalone repo preserves `rotator/` git history and passes `bash tests/rotator_tests.sh` cleanly on its own.
+- `mini-harness` passes `scripts/unit_tests.sh` and `scripts/e2e_tests.sh` with `rotator/` removed and links to the new repo in `README.md`.

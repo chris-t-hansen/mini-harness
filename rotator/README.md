@@ -196,18 +196,36 @@ Variables exported in your shell override the file.
 | `models.example.txt` | Example model list |
 | `rotator.example.db` | Ready-made database to copy to `rotator.db` |
 | `rotator.env.example` | Settings template |
-| `extras/gen-image.sh` | Standalone CLI helper for generating/editing images via `rotator-serve` (`model_type: image`) |
+| `extras/` | Standalone companion scripts (`chat.sh`, `gen-image.sh`, `embed.sh`, `ocr.sh`, `vision.sh`, `translate.sh`, `transcribe.sh`) |
 | `tests/` | Offline test suite and a mock Qwen server |
 
 ## Extras
 
-`rotator/extras/gen-image.sh` is a standalone companion script for generating
-or editing images through `rotator-serve` (using `model_type: "image"`). Run it
-from wherever you want output images and `images.tsv` saved:
+`rotator/extras/` contains standalone CLI companion scripts routed through
+`rotator-serve` (`POST /v1/chat/completions` and `POST /v1/embeddings`) — no
+`mini-harness` required. Every script supports `-h` / `--help` with full options
+and examples, and appends a TSV log row to `rotator/extras/logs/<name>.tsv` by
+default (gitignored; override with `-l / --log-file FILE` or `-l ""` to disable):
+
+| Script | `model_type` | Purpose |
+|---|---|---|
+| `extras/chat.sh` | `text`, `code`, `roleplay`, ... | One-off CLI chat (`sgpt`-style) with `--type`, `--system` persona, `--temp`, and stdin piping |
+| `extras/gen-image.sh` | `image` | Generate or edit images and save PNGs to disk |
+| `extras/embed.sh` | `embedding` | Generate text embedding vectors via `POST /v1/embeddings` |
+| `extras/ocr.sh` | `ocr` | Extract text/tables from a local image or URL |
+| `extras/vision.sh` | `multimodal` | Ask questions about one or more images (repeatable `-i`) |
+| `extras/translate.sh` | `translation` | Translate text/files with `--from`, `--to`, and optional `--domain` |
+| `extras/transcribe.sh` | `multimodal` | Transcribe speech from an audio file or URL (`qwen-omni`, `-t` to override) |
 
 ```bash
-/path/to/mini-harness/rotator/extras/gen-image.sh --help
-/path/to/mini-harness/rotator/extras/gen-image.sh -d "A cartoon of diverse people high-fiving" -o high-five.png
+./rotator/extras/chat.sh -t code "Write a bash one-liner to find the 10 largest files"
+./rotator/extras/chat.sh -t roleplay -s "You are the Crypt-Keeper." -p "Give me dinner tips."
+./rotator/extras/gen-image.sh -d "A cartoon of diverse people high-fiving" -o high-five.png
+./rotator/extras/embed.sh -t "Hello world" -D 1024
+./rotator/extras/ocr.sh -i receipt.png
+./rotator/extras/vision.sh -i before.png -i after.png -p "What changed?"
+./rotator/extras/translate.sh -t "Bonjour tout le monde!" --to English
+./rotator/extras/transcribe.sh -a voice-note.mp3
 ```
 
 ## Tests

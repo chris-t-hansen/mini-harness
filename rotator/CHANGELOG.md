@@ -5,6 +5,12 @@ All notable changes to the `rotator` extension (Qwen Free Model Rotator) will be
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this extension uses `0.x.y` versioning during early beta.
 
+## [0.1.3] - 2027-01-02
+
+### Added
+- **`POST /v1/embeddings` route (`rotator-handle`):** Added embeddings endpoint routing with quota exhaustion detection and priority rotation across `embedding` models (plus `/embeddings` support in `tests/mock_qwen.py`).
+- **Companion scripts (`rotator/extras/`):** Added `chat.sh` (one-off `sgpt`-style CLI for `text`/`code`/`roleplay` with `--system` and stdin piping), `embed.sh` (`embedding`), `ocr.sh` (`ocr`), `vision.sh` (`multimodal`), `translate.sh` (`translation`), and `transcribe.sh` (`audio`), each with `-h`/`--help` usage examples, unified TSV logging to `rotator/extras/logs/*.tsv` (`-l`/`--log-file`, gitignored; also updated `gen-image.sh`), and offline end-to-end tests in `tests/rotator_tests.sh`.
+
 ## [0.1.2] - 2027-01-01
 
 ### Added

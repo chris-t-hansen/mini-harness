@@ -28,7 +28,7 @@ Options:
       --no-watermark             Omit watermark (default on server)
   -u, --url URL                  Rotator endpoint (default: $ROTATOR_URL or
                                  http://127.0.0.1:8099/v1/chat/completions)
-  -l, --log-file FILE            TSV log file (default: images.tsv; "" to disable)
+  -l, --log-file FILE            TSV log file (default: extras/logs/images.tsv; "" to disable)
   -h, --help                     Show this help message and exit
 
 Examples:
@@ -60,11 +60,10 @@ EOF
 }
 
 die() { printf 'gen-image.sh: %s\n' "$*" >&2; exit 1; }
+need_arg() { (( $# >= 2 )) || die "option $1 requires a value (see --help)"; }
+tsv_clean() { local s=${1//$'\t'/ }; s=${s//$'\r'/ }; printf '%s' "${s//$'\n'/ }"; }
 
-need_arg() {
-  (( $# >= 2 )) || die "option $1 requires a value (see --help)"
-}
-
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 PROMPT=""
 OUT=""
 SIZE=""
@@ -75,7 +74,7 @@ INPUT_IMG=""
 EXTEND=""      # "" | true | false
 WATERMARK=""   # "" | true | false
 URL=${ROTATOR_URL:-http://127.0.0.1:8099/v1/chat/completions}
-LOG_FILE="images.tsv"
+LOG_FILE="$SCRIPT_DIR/logs/images.tsv"
 
 while (( $# > 0 )); do
   case $1 in
@@ -116,18 +115,24 @@ if [[ -n $COUNT && ( ! $COUNT =~ ^[1-9][0-9]*$ ) ]]; then
   die "--count must be a positive integer, got: $COUNT"
 fi
 
+tmp=$(mktemp)
+body_file=$(mktemp)
+content_file=$(mktemp)
+img_file=$(mktemp)
+trap 'rm -f "$tmp" "$body_file" "$content_file" "$img_file"' EXIT
+
 # Build content array (optional input image + text prompt)
-content_json=$(jq -nc --arg p "$PROMPT" '[{ type: "text", text: $p }]')
+jq -nc --arg p "$PROMPT" '[{ type: "text", text: $p }]' > "$content_file"
 if [[ -n $INPUT_IMG ]]; then
   if [[ $INPUT_IMG == http://* || $INPUT_IMG == https://* || $INPUT_IMG == data:* ]]; then
-    img_ref=$INPUT_IMG
+    printf '%s' "$INPUT_IMG" > "$img_file"
   else
     [[ -f $INPUT_IMG ]] || die "--input-image file not found: $INPUT_IMG"
     mime=$(file -b --mime-type "$INPUT_IMG" 2>/dev/null || printf 'image/png')
-    img_ref="data:${mime};base64,$(base64 -w0 "$INPUT_IMG")"
+    { printf 'data:%s;base64,' "$mime"; base64 -w0 "$INPUT_IMG"; } > "$img_file"
   fi
-  content_json=$(jq -nc --arg img "$img_ref" --argjson c "$content_json" \
-    '[{ image: $img }] + $c')
+  jq -c --rawfile img "$img_file" '[{ image: $img }] + .' "$content_file" > "$body_file"
+  mv "$body_file" "$content_file"
 fi
 
 # Build optional parameters object
@@ -139,17 +144,13 @@ params_json='{}'
 [[ -z $EXTEND ]]    || params_json=$(jq -nc --argjson o "$params_json" --argjson v "$EXTEND" '$o + {prompt_extend: $v}')
 [[ -z $WATERMARK ]] || params_json=$(jq -nc --argjson o "$params_json" --argjson v "$WATERMARK" '$o + {watermark: $v}')
 
-tmp=$(mktemp)
-body_file=$(mktemp)
-trap 'rm -f "$tmp" "$body_file"' EXIT
-
-jq -nc --argjson content "$content_json" --argjson params "$params_json" '
+jq -c --argjson params "$params_json" '
   {
     model: "auto",
     model_type: "image",
-    messages: [ { role: "user", content: $content } ]
+    messages: [ { role: "user", content: . } ]
   } + (if ($params | length) > 0 then { parameters: $params } else {} end)
-' > "$body_file"
+' "$content_file" > "$body_file"
 
 status=$(curl -sS --max-time 180 -o "$tmp" -w '%{http_code}' \
   -H 'Content-Type: application/json' \
@@ -209,8 +210,9 @@ else
 fi
 
 if [[ -n $LOG_FILE ]]; then
+  mkdir -p -- "$(dirname -- "$LOG_FILE")"
   for f in "${saved[@]}"; do
     printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
-      "$(date -Iseconds)" "$f" "$model" "${SIZE:--}" "${SEED:--}" "$PROMPT" >> "$LOG_FILE"
+      "$(date -Iseconds)" "$f" "$model" "${SIZE:--}" "${SEED:--}" "$(tsv_clean "$PROMPT")" >> "$LOG_FILE"
   done
 fi

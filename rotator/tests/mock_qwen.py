@@ -25,7 +25,10 @@ QUOTA = ('[API Error: 403 The free quota has been exhausted. To continue '
          'accessing the model on a paid basis, please complete your payment '
          'information \uff08or disable the "use free tier only" mode in the '
          'management console if already completed).')
-PATH = "/compatible-mode/v1/chat/completions"
+PATHS = {
+    "/compatible-mode/v1/chat/completions",
+    "/compatible-mode/v1/embeddings",
+}
 
 
 def exhausted_ids():
@@ -51,7 +54,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(n).decode("utf-8", "replace")
-        if self.path != PATH:
+        if self.path not in PATHS:
             return self._send(404, b'{"error":{"message":"not found"}}')
         try:
             req = json.loads(body)
@@ -82,6 +85,11 @@ class Handler(BaseHTTPRequestHandler):
             err = {"error": {"message": QUOTA, "type": "AllocationQuota.FreeTierOnly",
                              "code": "AllocationQuota.FreeTierOnly"}}
             return self._send(403, json.dumps(err, ensure_ascii=False).encode())
+        if self.path.endswith("/embeddings"):
+            resp = {"object": "list", "model": model,
+                    "data": [{"object": "embedding", "index": 0, "embedding": [0.1, 0.2, 0.3]}],
+                    "usage": {"prompt_tokens": 4, "total_tokens": 4}}
+            return self._send(200, json.dumps(resp).encode())
         resp = {"id": "chatcmpl-mock", "object": "chat.completion", "model": model,
                 "choices": [{"index": 0, "finish_reason": "stop",
                              "message": {"role": "assistant", "content": f"ok from {model}"}}],

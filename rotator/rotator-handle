@@ -9,7 +9,7 @@ HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 source "$HERE/lib/rotator.sh"
 rot_load_config
 
-MAX_BODY=1048576   # 1 MiB request body cap
+MAX_BODY=${ROTATOR_MAX_BODY:-20971520}   # 20 MiB request body cap (for base64 images/audio)
 
 status_text() { # $1 = code
   case $1 in
@@ -94,6 +94,48 @@ handle_chat() {
   send 429 "$(rot_error_json "all free models of type $type are exhausted" all_exhausted)"
 }
 
+# POST /v1/embeddings. $1 = request body string.
+handle_embeddings() {
+  local body=$1 type tries=0 max id status rc resp pf hf out
+  jq -e 'type=="object"' >/dev/null 2>&1 <<<"$body" \
+    || { send_error 400 'request body is not a valid JSON object' invalid_json; return 0; }
+  type=$(jq -r 'if (.model_type // null) == null then "embedding" else (.model_type | tostring) end' <<<"$body")
+  rot_valid_type "$type" \
+    || { send_error 400 "invalid model_type; valid types: $VALID_TYPES" invalid_model_type; return 0; }
+  tmp=$(mktemp -d) || { send_error 502 'cannot create temp dir' internal_error; return 0; }
+  trap '[[ -z $tmp ]] || rm -rf "$tmp"' EXIT
+  pf=$tmp/payload hf=$tmp/headers out=$tmp/out
+  printf 'Authorization: Bearer %s\n' "$QWEN_API_KEY" > "$hf"
+  max=$(rot_count "$type") || max=0
+  while (( tries < max )); do
+    id=$(rot_select "$type") || break
+    rot_log "route type=$type model=$id"
+    jq -c --arg id "$id" 'del(.model_type) | .model=$id' <<<"$body" > "$pf" \
+      || { send_error 400 'cannot rewrite embeddings request' invalid_request; return 0; }
+    rc=0
+    status=$(curl -sS --max-time "$ROTATOR_TIMEOUT" -o "$out" -w '%{http_code}' \
+               -H 'Content-Type: application/json' -H "@$hf" -d "@$pf" \
+               "$ROTATOR_UPSTREAM/embeddings" 2>"$tmp/err") || rc=$?
+    if (( rc != 0 )) || [[ $status == 000 ]]; then
+      rot_log "upstream unreachable model=$id curl_exit=$rc"
+      send_error 502 'cannot reach Qwen API' upstream_unreachable; return 0
+    fi
+    if rot_is_quota "$status" "$out"; then
+      rot_mark "$id"; rot_log "exhausted model=$id"
+      tries=$((tries + 1)); continue
+    fi
+    resp=$(cat "$out"; printf x); resp=${resp%x}
+    send "$status" "$resp"; return 0
+  done
+  rot_log "all_exhausted type=$type"
+  if [[ $(rot_sql "SELECT count(*) FROM models WHERE model_type='$type' AND exhausted=0 AND $(rot_expired_clause);" 2>/dev/null) =~ ^[1-9] ]] \
+     && ! rot_select "$type" >/dev/null 2>&1; then
+    send 429 "$(rot_error_json "the remaining free models of type $type have expired" all_exhausted)"
+    return 0
+  fi
+  send 429 "$(rot_error_json "all free models of type $type are exhausted" all_exhausted)"
+}
+
 main() {
   local line method target version h name value clen=0 body='' have_len=0 path expect=''
   local LC_ALL=C                                 # byte-accurate ${#body} for multibyte bodies
@@ -121,7 +163,7 @@ main() {
   done
 
   if (( clen > MAX_BODY )); then
-    send_error 413 'request body exceeds 1 MiB' payload_too_large; exit 0
+    send_error 413 "request body exceeds ${MAX_BODY} bytes" payload_too_large; exit 0
   fi
   if [[ $expect == 100-continue ]]; then
     printf 'HTTP/1.1 100 Continue\r\n\r\n'
@@ -135,6 +177,7 @@ main() {
   case "$method $path" in
     'GET /v1/models')            handle_models;;
     'POST /v1/chat/completions') handle_chat "$body";;
+    'POST /v1/embeddings')       handle_embeddings "$body";;
     *) send_error 404 "no route for $method $path" not_found;;
   esac
 }

@@ -30,8 +30,9 @@ trap 'rm -rf "$TD"' EXIT
 # --- scaffold checks (task 1) ---
 R="$ROOT/rotator"
 [[ -d $R/lib ]] || die "rotator/lib missing"
-ok "$(grep -c '' "$R/.gitignore")" "3" 'scaffold: .gitignore has 3 lines'
+contains "$(cat "$R/.gitignore")" 'rotator.db*' 'scaffold: .gitignore ignores rotator.db*'
 contains "$(cat "$R/.gitignore")" 'rotator.env' 'scaffold: .gitignore ignores rotator.env'
+contains "$(cat "$R/.gitignore")" 'rotator.log' 'scaffold: .gitignore ignores rotator.log'
 if command -v sqlite3 >/dev/null; then
   sqlite3 "$TD/s.db" < "$R/schema.sql" >/dev/null
   ok "$(sqlite3 "$TD/s.db" "SELECT group_concat(name) FROM pragma_table_info('models');")" \
@@ -235,7 +236,7 @@ test_handle_basic() {
   contains "$out" '"type":"rotator_error"' 'handle: 404 is OpenAI-shaped'
   out=$(hreq 'POST /v1/chat/completions HTTP/1.1\r\ncontent-LENGTH: 3\r\n\r\n{x}')
   contains "$out" 'HTTP/1.1 400' 'handle: content-length header is case-insensitive, bad JSON 400'
-  out=$(hreq 'POST /v1/chat/completions HTTP/1.1\r\nContent-Length: 2000000\r\n\r\n')
+  out=$(hreq 'POST /v1/chat/completions HTTP/1.1\r\nContent-Length: 25000000\r\n\r\n')
   contains "$out" 'HTTP/1.1 413' 'handle: oversized body 413'
   out=$(hreq 'POST /v1/chat/completions HTTP/1.1\r\nContent-Length: 50\r\n\r\n{}')
   contains "$out" 'HTTP/1.1 400' 'handle: short body 400'
@@ -776,7 +777,7 @@ test_smoke() {
   resp_100=$(QWEN_API_KEY=k ROTATOR_DB=$TD/smoke100.db ROTATOR_LOG=$TD/smoke100.log \
     "$R/rotator-handle" <<<"$req_100" 2>/dev/null)
   contains "$resp_100" 'HTTP/1.1 100 Continue' 'smoke: Expect: 100-continue sends 100 Continue'
-  req_100=$(printf 'POST /v1/chat/completions HTTP/1.1\r\nHost: x\r\nExpect: 100-continue\r\nContent-Length: 2000000\r\n\r\n')
+  req_100=$(printf 'POST /v1/chat/completions HTTP/1.1\r\nHost: x\r\nExpect: 100-continue\r\nContent-Length: 25000000\r\n\r\n')
   resp_100=$(QWEN_API_KEY=k ROTATOR_DB=$TD/smoke100.db ROTATOR_LOG=$TD/smoke100.log \
     "$R/rotator-handle" <<<"$req_100" 2>/dev/null)
   contains "$resp_100" 'HTTP/1.1 413 Payload Too Large' 'smoke: oversized Expect: 100-continue returns 413'
@@ -1193,6 +1194,71 @@ test_type_check_migration() {
   ok "$(( rc != 0 ))" 1 'type-mig: CHECK constraint still rejects invalid types'
 }
 test_type_check_migration
+
+# --- POST /v1/embeddings + rotator/extras/*.sh end-to-end ---
+test_embeddings_and_extras() {
+  local d=$TD/extras pm pr out s
+  mkdir -p "$d"
+  for s in chat.sh gen-image.sh embed.sh ocr.sh vision.sh translate.sh transcribe.sh; do
+    bash -n "$R/extras/$s" && ok 0 0 "extras: bash -n $s" || ok 1 0 "extras: bash -n $s"
+    "$R/extras/$s" --help >/dev/null && ok 0 0 "extras: --help $s" || ok 1 0 "extras: --help $s"
+  done
+  pm=$(free_port); pr=$(free_port)
+  MOCK_EXHAUSTED=emb1 MOCK_LOG=$d/m.log start_mock "$pm"
+  sqlite3 "$d/r.db" < "$R/schema.sql" >/dev/null
+  sqlite3 "$d/r.db" "INSERT INTO models(model_id,model_type,priority) VALUES
+    ('emb1','embedding',1),('emb2','embedding',2),
+    ('ocr1','ocr',3),('vis1','multimodal',4),('tr1','translation',5),('asr1','audio',6),
+    ('rp1','roleplay',7);"
+  QWEN_API_KEY=k ROTATOR_ENV=$d/none ROTATOR_DB=$d/r.db ROTATOR_LOG=$d/h.log \
+    ROTATOR_PORT=$pr ROTATOR_TIMEOUT=10 \
+    ROTATOR_UPSTREAM=http://127.0.0.1:$pm/compatible-mode/v1 \
+    "$R/rotator-serve" >/dev/null 2>&1 &
+  MOCK_PIDS+=($!)
+  local i
+  for i in $(seq 50); do
+    (exec 3<>"/dev/tcp/127.0.0.1/$pr") 2>/dev/null && break
+    sleep 0.1
+  done
+  # chat.sh with --type roleplay, --system, --temp, piped stdin, and --log-file
+  out=$(printf 'extra context' | "$R/extras/chat.sh" -t roleplay -s "be spooky" --temp 0.8 -p "hello" -f - -l "$d/logs/chat.tsv" -u "http://127.0.0.1:$pr/v1/chat/completions")
+  ok "$out" 'ok from rp1' 'extras: chat.sh routed to rp1'
+  ok "$(tail -n1 "$d/m.log" | jq -c '.body|fromjson|[.messages[0].role, .messages[0].content, .temperature, (.messages[1].content|contains("extra context"))]')" \
+    '["system","be spooky",0.8,true]' 'extras: chat.sh sent system, temp, and stdin'
+  contains "$(cat "$d/logs/chat.tsv")" $'\troleplay\trp1\t' 'extras: chat.sh wrote TSV log'
+  # embed.sh: emb1 hits quota and rotates to emb2, returns vector array
+  out=$("$R/extras/embed.sh" -t "hello world" -D 512 -l "$d/logs/embed.tsv" -u "http://127.0.0.1:$pr/v1/embeddings")
+  ok "$out" '[0.1,0.2,0.3]' 'extras: embed.sh rotated emb1->emb2 and returned vector'
+  ok "$(sqlite3 "$d/r.db" "SELECT exhausted FROM models WHERE model_id='emb1';")" 1 'extras: emb1 marked exhausted'
+  ok "$(tail -n1 "$d/m.log" | jq -c '[.path, .model, (.body|fromjson|.dimensions), (.body|fromjson|has("model_type"))]')" \
+    '["/compatible-mode/v1/embeddings","emb2",512,false]' 'extras: embeddings payload forwarded cleanly'
+  contains "$(cat "$d/logs/embed.tsv")" $'\temb2\t512\t' 'extras: embed.sh wrote TSV log'
+  # ocr.sh with local file
+  printf 'fake-png-bytes' > "$d/doc.png"
+  out=$("$R/extras/ocr.sh" -i "$d/doc.png" -l "$d/logs/ocr.tsv" -u "http://127.0.0.1:$pr/v1/chat/completions")
+  ok "$out" 'ok from ocr1' 'extras: ocr.sh routed to ocr1'
+  ok "$(tail -n1 "$d/m.log" | jq -r '.body|fromjson|.messages[0].content[0].type')" 'image_url' 'extras: ocr.sh sent image_url block'
+  contains "$(cat "$d/logs/ocr.tsv")" $'\tocr1\t' 'extras: ocr.sh wrote TSV log'
+  # vision.sh with 2 images + system prompt
+  out=$("$R/extras/vision.sh" -i "$d/doc.png" -i "https://example.com/b.png" -s "sys" -p "compare" -l "$d/logs/vision.tsv" -u "http://127.0.0.1:$pr/v1/chat/completions")
+  ok "$out" 'ok from vis1' 'extras: vision.sh routed to vis1'
+  ok "$(tail -n1 "$d/m.log" | jq -c '.body|fromjson|[.messages[0].role, (.messages[1].content|length)]')" \
+    '["system",3]' 'extras: vision.sh sent system + 2 images + text'
+  contains "$(cat "$d/logs/vision.tsv")" $'\tvis1\t' 'extras: vision.sh wrote TSV log'
+  # translate.sh with --from/--to/--domain
+  out=$("$R/extras/translate.sh" -t "Hola" --from Spanish --to English --domain tech -l "$d/logs/translate.tsv" -u "http://127.0.0.1:$pr/v1/chat/completions")
+  ok "$out" 'ok from tr1' 'extras: translate.sh routed to tr1'
+  ok "$(tail -n1 "$d/m.log" | jq -c '.body|fromjson|.translation_options')" \
+    '{"source_lang":"Spanish","target_lang":"English","domains":"tech"}' 'extras: translate.sh sent translation_options'
+  contains "$(cat "$d/logs/translate.tsv")" $'\ttr1\tSpanish->English\t' 'extras: translate.sh wrote TSV log'
+  # transcribe.sh with URL (defaults to multimodal, auto-detects wav format)
+  out=$("$R/extras/transcribe.sh" -a "https://example.com/a.wav" -l "$d/logs/transcribe.tsv" -u "http://127.0.0.1:$pr/v1/chat/completions")
+  ok "$out" 'ok from vis1' 'extras: transcribe.sh routed to vis1'
+  ok "$(tail -n1 "$d/m.log" | jq -c '.body|fromjson|[.messages[0].content[0].type, .messages[0].content[0].input_audio.format, .messages[0].content[1].type]')" \
+    '["input_audio","wav","text"]' 'extras: transcribe.sh sent input_audio + format + text'
+  contains "$(cat "$d/logs/transcribe.tsv")" $'\tvis1\thttps://example.com/a.wav\t' 'extras: transcribe.sh wrote TSV log'
+}
+test_embeddings_and_extras
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 (( fail == 0 )) || exit 1
