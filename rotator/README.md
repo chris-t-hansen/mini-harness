@@ -98,7 +98,7 @@ qwen3-max             text         2026-12-31
 qwen3-vl-plus         multimodal
 ```
 
-- **Types:** `text`, `code`, `image`, `video`, `multimodal`.
+- **Types:** `text`, `code`, `image`, `video`, `multimodal`, `audio`, `decision`, `embedding`, `ocr`, `roleplay`, `text-to-speech`, `translation`.
 - **Expiry date (optional):** `YYYY-MM-DD`, UTC. The model works through the end
   of that day and is skipped afterwards. It stays in the database and is hidden
   from `GET /v1/models`.

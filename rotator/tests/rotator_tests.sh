@@ -48,7 +48,7 @@ test_rot_core() {
     bash -c 'set -euo pipefail; IFS=$'"'"'\n\t'"'"'; source "$1"; rot_load_config
       rot_db_init; rot_log "key is $QWEN_API_KEY"
       printf "%s %s %s\n" "$ROTATOR_PORT" "$ROTATOR_CONTINUE" "$ROTATOR_TIMEOUT"
-      rot_valid_type code && ! rot_valid_type audio && rot_valid_id a/b:c.d-1 \
+      rot_valid_type code && rot_valid_type audio && rot_valid_type text-to-speech && ! rot_valid_type bogus && rot_valid_id a/b:c.d-1 \
         && ! rot_valid_id "x;y" && ! rot_valid_id "" && echo valid' \
     _ "$R/lib/rotator.sh" 2>"$d/err" )
   ok "$out" $'9000 continue 120\nvalid' 'rot: config defaults/file + validators'
@@ -73,7 +73,7 @@ test_rot_helpers() {
   out=$( ROTATOR_DB=$d/r.db ROTATOR_CONTINUE=go bash -c 'set -euo pipefail; IFS=$'"'"'\n\t'"'"'
       source "$1"; d=$2
       rot_select code; echo; rot_mark a; rot_select code; echo
-      rot_mark b; rot_select code || echo none; rot_select audio || echo bad
+      rot_mark b; rot_select code || echo none; rot_select bogus || echo bad
       rot_mark "x;y" || echo badid; rot_count; rot_count text
       rot_is_quota 429 "$d/q.txt" && echo q1
       rot_is_quota 200 "$d/q.txt" || echo q2
@@ -107,7 +107,7 @@ test_prop6_selection() {
   out=$( ROTATOR_DB=$d/r.db bash -c 'set -euo pipefail; IFS=$'"'"'\n\t'"'"'
     source "$1"; schema=$2; seed=$3
     RANDOM=$seed
-    types=(text code image video multimodal)
+    types=(text code image video multimodal audio decision embedding ocr roleplay text-to-speech translation)
     for (( it = 1; it <= 120; it++ )); do
       rm -f "$ROTATOR_DB" "$ROTATOR_DB"-wal "$ROTATOR_DB"-shm
       sqlite3 "$ROTATOR_DB" < "$schema" >/dev/null
@@ -115,13 +115,13 @@ test_prop6_selection() {
       # unique priorities (shuffled) so the expected winner is unambiguous
       mapfile -t prios < <(shuf -i 1-50 -n "$n" --random-source=<(yes "$seed$it"))
       for (( i = 0; i < n; i++ )); do
-        t=${types[RANDOM % 5]}; ex=$(( RANDOM % 3 == 0 ))
+        t=${types[RANDOM % ${#types[@]}]}; ex=$(( RANDOM % 3 == 0 ))
         rows=$(jq -c --arg id "m$i" --arg t "$t" --argjson p "${prios[i]}" --argjson e "$ex" \
           ". + [{id:\$id,t:\$t,p:\$p,e:\$e}]" <<<"$rows")
         sql+="INSERT INTO models(model_id,model_type,priority,exhausted) VALUES(\"m$i\",\"$t\",${prios[i]},$ex);"
       done
       [[ -z $sql ]] || sqlite3 "$ROTATOR_DB" "$sql"
-      q=${types[RANDOM % 5]}
+      q=${types[RANDOM % ${#types[@]}]}
       (( RANDOM % 6 )) || q=""          # absent requested type means text
       want_t=${q:-text}
       want=$(jq -r --arg t "$want_t" \
@@ -262,7 +262,7 @@ test_rot_models_cli() {
   ok "$(sqlite3 "$ROTATOR_DB" "SELECT group_concat(model_id||model_type||priority||exhausted,',') FROM (SELECT * FROM models ORDER BY model_id);")" \
      'acode21,btext21,ctext10' 'models: upsert keeps flags, no duplicates'
   # bad file: names the line, DB unchanged
-  printf 'x text\ny audio\n' > "$d/bad.txt"
+  printf 'x text\ny bogus\n' > "$d/bad.txt"
   rc=0; out=$("$M" import "$d/bad.txt" 2>&1) || rc=$?
   contains "$out" 'line 2' 'models: bad line number reported'
   ok "$rc" 1 'models: bad import exits 1'
@@ -318,9 +318,9 @@ test_handle_chat() {
   out=$(creq '{"messages":[],"stream":true}' "$p1")
   contains "$out" 'HTTP/1.1 400' 'chat: stream:true 400'
   contains "$out" 'streaming is not supported by the rotator' 'chat: stream message'
-  out=$(creq '{"messages":[],"model_type":"audio"}' "$p1")
+  out=$(creq '{"messages":[],"model_type":"bogus"}' "$p1")
   contains "$out" 'HTTP/1.1 400' 'chat: invalid type 400'
-  contains "$out" 'text, code, image, video, multimodal' 'chat: invalid type lists valid types'
+  contains "$out" 'text, code, image, video, multimodal, audio, decision, embedding, ocr, roleplay, text-to-speech, translation' 'chat: invalid type lists valid types'
   # plain success: default type text, model_type stripped, bearer seen by mock
   req='{"model":"auto","messages":[{"role":"user","content":"hi"}],"temperature":0.5}'
   out=$(creq "$req" "$p1")
@@ -383,7 +383,7 @@ test_prop1_invalid_types() {
       t=''
       for (( n = RANDOM % 10; n > 0; n-- )); do t+=${chars[RANDOM % ${#chars[@]}]}; done
     fi
-    case $t in text|code|image|video|multimodal) t+='_';; esac   # keep the input outside the five types
+    case $t in text|code|image|video|multimodal|audio|decision|embedding|ocr|roleplay|text-to-speech|translation) t+='_';; esac   # keep the input outside the valid types
     before=$(sqlite3 "$ROTATOR_DB" 'SELECT * FROM models ORDER BY id;')
     rc=0; bash -c 'source "$1"; rot_valid_type "$2"' _ "$R/lib/rotator.sh" "$t" 2>/dev/null || rc=$?
     if (( rc == 0 )); then
@@ -410,14 +410,14 @@ test_prop2_upsert() {
   out=$( ROTATOR_DB=$d/r.db bash -c 'set -euo pipefail; IFS=$'"'"'\n\t'"'"'
     M=$1; schema=$2; seed=$3
     RANDOM=$seed
-    types=(text code image video multimodal)
+    types=(text code image video multimodal audio decision embedding ocr roleplay text-to-speech translation)
     chars=(a b c d e f g 0 1 2 3 . _ : / -)
     for (( it = 1; it <= 100; it++ )); do
       rm -f "$ROTATOR_DB" "$ROTATOR_DB"-wal "$ROTATOR_DB"-shm
       sqlite3 "$ROTATOR_DB" < "$schema" >/dev/null
       id=m; len=$(( 1 + RANDOM % 12 ))
       for (( i = 0; i < len; i++ )); do id+=${chars[RANDOM % ${#chars[@]}]}; done
-      t1=${types[RANDOM % 5]}; t2=${types[RANDOM % 5]}
+      t1=${types[RANDOM % ${#types[@]}]}; t2=${types[RANDOM % ${#types[@]}]}
       n_before=$(( RANDOM % 4 )); n_between=$(( RANDOM % 4 ))
       # reference: CLI gives every add priority max(existing)+1, so the
       # second add of the id lands after everything added so far
@@ -447,7 +447,7 @@ test_prop2_upsert
 test_prop3_roundtrip() {
   local seed=${ROT_SEED:-$RANDOM$RANDOM} d=$TD/p3 M="$R/rotator-models" it i n k t len ws
   local want got file bad=0
-  local -a types=(text code image video multimodal) idch=(a b c Z 7 . _ : / -)
+  local -a types=(text code image video multimodal audio decision embedding ocr roleplay text-to-speech translation) idch=(a b c Z 7 . _ : / -)
   mkdir -p "$d"
   export ROTATOR_DB=$d/r.db
   RANDOM=$seed
@@ -460,8 +460,8 @@ test_prop3_roundtrip() {
       len=$(( 1 + RANDOM % 6 )); k="m$i-"
       while (( len-- > 0 )); do k+=${idch[RANDOM % ${#idch[@]}]}; done
       while (( RANDOM % 3 == 0 )); do file+=$'\n'; done
-      (( RANDOM % 3 )) || file+="# comment $RANDOM ${types[RANDOM % 5]}"$'\n'
-      ws=$(( RANDOM % 2 )); t=${types[RANDOM % 5]}
+      (( RANDOM % 3 )) || file+="# comment $RANDOM ${types[RANDOM % ${#types[@]}]}"$'\n'
+      ws=$(( RANDOM % 2 )); t=${types[RANDOM % ${#types[@]}]}
       (( ws )) && file+='  '
       file+="$k"
       if (( RANDOM % 2 )); then file+=$'\t'; else file+=' '; fi
@@ -492,8 +492,8 @@ test_prop3_roundtrip
 test_prop5_atomic_import() {
   local d=$TD/p5 seed=${ROT_SEED:-$RANDOM$RANDOM} M="$R/rotator-models"
   local it n k pos kind ln i bad out rc before after hdr ok_all=1
-  local types=(text code image video multimodal)
-  local badtypes=(audio Text CODE code2 txt x - 1)
+  local types=(text code image video multimodal audio decision embedding ocr roleplay text-to-speech translation)
+  local badtypes=(bogus Text CODE code2 txt x - 1)
   local badchars=(';' "'" '"' '$' '`' '(' ')' '*' '!' '|' '&' '<' '>' '\' '%' '?')
   local -a lines
   mkdir -p "$d"
@@ -506,21 +506,21 @@ test_prop5_atomic_import() {
     sqlite3 "$ROTATOR_DB" < "$R/schema.sql" >/dev/null
     n=$(( RANDOM % 5 ))
     for (( i = 0; i < n; i++ )); do
-      sqlite3 "$ROTATOR_DB" "INSERT INTO models(model_id,model_type,priority,exhausted,exhausted_at) VALUES('old$i','${types[RANDOM % 5]}',$((i + 1)),$((RANDOM % 2)),'T$i');"
+      sqlite3 "$ROTATOR_DB" "INSERT INTO models(model_id,model_type,priority,exhausted,exhausted_at) VALUES('old$i','${types[RANDOM % ${#types[@]}]}',$((i + 1)),$((RANDOM % 2)),'T$i');"
     done
     # valid list (some ids overlap the old rows so an upsert would be visible)
     k=$(( RANDOM % 7 + 1 )); lines=()
     for (( i = 0; i < k; i++ )); do
       if (( RANDOM % 3 == 0 && n > 0 )); then bad="old$(( RANDOM % n ))"; else bad="new$i-$RANDOM"; fi
-      lines+=("$bad ${types[RANDOM % 5]}")
+      lines+=("$bad ${types[RANDOM % ${#types[@]}]}")
     done
     # one malformed line at a random position
     kind=$(( RANDOM % 4 ))
     case $kind in
       0) bad="m$RANDOM ${badtypes[RANDOM % ${#badtypes[@]}]}";;
-      1) bad="m${badchars[RANDOM % ${#badchars[@]}]}$RANDOM ${types[RANDOM % 5]}";;
+      1) bad="m${badchars[RANDOM % ${#badchars[@]}]}$RANDOM ${types[RANDOM % ${#types[@]}]}";;
       2) bad="m$RANDOM";;
-      3) bad="m$RANDOM ${types[RANDOM % 5]} extra$RANDOM";;
+      3) bad="m$RANDOM ${types[RANDOM % ${#types[@]}]} extra$RANDOM";;
     esac
     pos=$(( RANDOM % (k + 1) ))
     hdr=$(( RANDOM % 2 ))              # optional leading comment shifts line numbers
@@ -590,13 +590,13 @@ test_prop4_reset
 # Validates: Requirements 4.2, 4.6, 4.8
 test_prop10_bounded_rotation() {
   local d=$TD/p10 seed=${ROT_SEED:-$RANDOM$RANDOM} port it n k t sql i out calls ex other want
-  local types=(text code image video multimodal)
+  local types=(text code image video multimodal audio decision embedding ocr roleplay text-to-speech translation)
   mkdir -p "$d"; port=$(free_port)
   MOCK_ALWAYS_EXHAUSTED=1 MOCK_LOG=$d/m.log start_mock "$port"
   RANDOM=$seed
   log "prop10 seed=$seed"
   for (( it = 1; it <= 100; it++ )); do
-    n=$(( RANDOM % 9 )); t=${types[RANDOM % 5]}; k=$(( RANDOM % 7 ))
+    n=$(( RANDOM % 9 )); t=${types[RANDOM % ${#types[@]}]}; k=$(( RANDOM % 7 ))
     rm -f "$d/r.db" "$d/r.db-wal" "$d/r.db-shm" "$d/m.log"; : > "$d/m.log"
     sqlite3 "$d/r.db" < "$R/schema.sql" >/dev/null
     sql=""
@@ -604,8 +604,8 @@ test_prop10_bounded_rotation() {
       sql+="INSERT INTO models(model_id,model_type,priority) VALUES('t$i','$t',$((i+1)));"
     done
     for (( i = 0; i < k; i++ )); do   # extra models of other types
-      local ot=${types[RANDOM % 5]}
-      [[ $ot == "$t" ]] && ot=${types[(RANDOM % 4 + 1 + $(printf '%s\n' "${types[@]}" | grep -nx "$t" | cut -d: -f1) - 1) % 5]}
+      local ot=${types[RANDOM % ${#types[@]}]}
+      [[ $ot == "$t" ]] && ot=${types[(RANDOM % (${#types[@]} - 1) + 1 + $(printf '%s\n' "${types[@]}" | grep -nx "$t" | cut -d: -f1) - 1) % ${#types[@]}]}
       sql+="INSERT INTO models(model_id,model_type,priority) VALUES('o$i','$ot',$((100+i)));"
     done
     sqlite3 "$d/r.db" "$sql"
@@ -819,7 +819,7 @@ test_task81_config_and_handler() {
   ok "$(sed -n 3p <<<"$out")" continue 'cfg: default continue text'
   sqlite3 "$d/s.db" < "$R/schema.sql" >/dev/null
   ok "$(sqlite3 "$d/s.db" "SELECT group_concat(name) FROM sqlite_master WHERE type='table';")" models 'schema: only the models table'
-  rc=0; sqlite3 "$d/s.db" "INSERT INTO models(model_id,model_type,priority) VALUES ('x','audio',1);" 2>/dev/null || rc=$?
+  rc=0; sqlite3 "$d/s.db" "INSERT INTO models(model_id,model_type,priority) VALUES ('x','bogus',1);" 2>/dev/null || rc=$?
   ok "$(( rc != 0 ))" 1 'schema: invalid model_type rejected by CHECK'
   # 5.2: upstream override read from the env file reaches the mock; 4.5: custom continue text
   p=$(free_port)
@@ -846,9 +846,10 @@ test_task81_config_and_handler() {
   p=$(free_port)
   MOCK_ALWAYS_EXHAUSTED=1 start_mock "$p"
   sqlite3 "$d/r.db" "DELETE FROM models; INSERT INTO models(model_id,model_type,priority) VALUES
-    ('m1','text',1),('m2','code',2),('m3','image',3),('m4','video',4),('m5','multimodal',5);"
+    ('m1','text',1),('m2','code',2),('m3','image',3),('m4','video',4),('m5','multimodal',5),('m6','audio',6),
+    ('m7','decision',7),('m8','embedding',8),('m9','ocr',9),('m10','roleplay',10),('m11','text-to-speech',11),('m12','translation',12);"
   sed -i "s#127.0.0.1:[0-9]*/#127.0.0.1:$p/#" "$d/r.env"
-  for ty in text code image video multimodal; do
+  for ty in text code image video multimodal audio decision embedding ocr roleplay text-to-speech translation; do
     req=$(jq -nc --arg t "$ty" '{messages:[],model_type:$t}')
     out=$(printf 'POST /v1/chat/completions HTTP/1.1\r\nContent-Length: %d\r\n\r\n%s' "${#req}" "$req" |
       env -u QWEN_API_KEY -u ROTATOR_UPSTREAM -u ROTATOR_CONTINUE ROTATOR_ENV=$d/r.env ROTATOR_DB=$d/r.db ROTATOR_LOG=$d/h.log \
@@ -856,7 +857,7 @@ test_task81_config_and_handler() {
     contains "$out" 'HTTP/1.1 429' "all-exhausted $ty: 429"
     contains "$(jq -r '.error.message' <<<"${out#*$'\r\n\r\n'}")" "of type $ty are exhausted" "all-exhausted $ty: message names type"
   done
-  ok "$(sqlite3 "$d/r.db" 'SELECT count(*) FROM models WHERE exhausted=1;')" 5 'all-exhausted: every row flagged'
+  ok "$(sqlite3 "$d/r.db" 'SELECT count(*) FROM models WHERE exhausted=1;')" 12 'all-exhausted: every row flagged'
 }
 test_task81_config_and_handler
 
@@ -993,7 +994,7 @@ test_expiry_handler
 test_prop12_expired_selection() {
   local d=$TD/p12 seed=${ROT_SEED:-$RANDOM$RANDOM} it i n t e x q rc got want resp wantlist gotlist
   local yday tmrw today ex_sql sql rows bad=0
-  local -a types=(text code image video multimodal) prios dates
+  local -a types=(text code image video multimodal audio decision embedding ocr roleplay text-to-speech translation) prios dates
   yday=$(date -u -d yesterday +%F); tmrw=$(date -u -d tomorrow +%F); today=$(date -u +%F)
   dates=("" "" 2000-01-01 "$yday" "$today" "$tmrw" 2999-12-31)
   mkdir -p "$d"
@@ -1005,14 +1006,14 @@ test_prop12_expired_selection() {
     n=$(( RANDOM % 10 )); rows='[]'; sql=''
     mapfile -t prios < <(shuf -i 1-60 -n "$n" --random-source=<(yes "$seed$it"))
     for (( i = 0; i < n; i++ )); do
-      t=${types[RANDOM % 5]}; x=$(( RANDOM % 3 == 0 )); e=${dates[RANDOM % ${#dates[@]}]}
+      t=${types[RANDOM % ${#types[@]}]}; x=$(( RANDOM % 3 == 0 )); e=${dates[RANDOM % ${#dates[@]}]}
       rows=$(jq -c --arg id "m$i" --arg t "$t" --argjson p "${prios[i]}" --argjson x "$x" --arg e "$e" \
         '. + [{id:$id,t:$t,p:$p,x:$x,e:$e}]' <<<"$rows")
       ex_sql=NULL; [[ -z $e ]] || ex_sql="'$e'"
       sql+="INSERT INTO models(model_id,model_type,priority,exhausted,expires_on) VALUES('m$i','$t',${prios[i]},$x,$ex_sql);"
     done
     [[ -z $sql ]] || sqlite3 "$d/r.db" "$sql"
-    q=${types[RANDOM % 5]}
+    q=${types[RANDOM % ${#types[@]}]}
     # independent reference: string comparison on ISO dates in jq
     want=$(jq -r --arg t "$q" --arg today "$today" \
       '[.[] | select(.t == $t and .x == 0 and (.e == "" or .e >= $today))] | sort_by(.p) | (.[0].id // "")' <<<"$rows")
@@ -1046,7 +1047,7 @@ test_prop12_expired_selection
 test_prop13_expiry_roundtrip() {
   local d=$TD/p13 seed=${ROT_SEED:-$RANDOM$RANDOM} M="$R/rotator-models"
   local it i n k t dt y m dd mx today want got file bad rc out before after pos ln hdr ok_all=1
-  local -a types=(text code image video multimodal) ids dates badds lines
+  local -a types=(text code image video multimodal audio decision embedding ocr roleplay text-to-speech translation) ids dates badds lines
   local -a mdays=(31 28 31 30 31 30 31 31 30 31 30 31)
   local -a years=(2000 2020 2024 2028 2100 2026 2031 2099 1999 2023)
   badds=(2026-02-30 2026-13-01 26-1-1 2026-1-1 2025-02-29 2100-02-29 2026-04-31 2026-00-10 2026-01-00 2026/01/01 20260101 2026-01-01x)
@@ -1060,7 +1061,7 @@ test_prop13_expiry_roundtrip() {
     n=$(( 1 + RANDOM % 8 )); ids=(); dates=(); lines=()
     want=''; file=''
     for (( i = 0; i < n; i++ )); do
-      k="m$i-$RANDOM"; t=${types[RANDOM % 5]}; dt=''
+      k="m$i-$RANDOM"; t=${types[RANDOM % ${#types[@]}]}; dt=''
       if (( RANDOM % 3 )); then
         y=${years[RANDOM % ${#years[@]}]}; (( RANDOM % 4 )) || y=$(( 2000 + RANDOM % 100 ))
         m=$(( 1 + RANDOM % 12 )); mx=${mdays[m - 1]}
@@ -1092,7 +1093,7 @@ test_prop13_expiry_roundtrip() {
       break
     fi
     # invalid date at a random line: whole import rejected, DB dump unchanged
-    bad="x$RANDOM ${types[RANDOM % 5]} ${badds[RANDOM % ${#badds[@]}]}"
+    bad="x$RANDOM ${types[RANDOM % ${#types[@]}]} ${badds[RANDOM % ${#badds[@]}]}"
     pos=$(( RANDOM % (n + 1) )); hdr=$(( RANDOM % 2 ))
     {
       (( hdr )) && printf '# list\n'
@@ -1170,6 +1171,28 @@ test_expiry_examples() {
   ok "$(sqlite3 "$d/r.db" "SELECT exhausted||exhausted_at FROM models WHERE model_id='t1';")" '12025-03-03 00:00:00' 'expiry: expired row keeps exhausted flag'
 }
 test_expiry_examples
+
+# --- migration: existing DB with old 5-type CHECK constraint upgraded to all ROT_TYPES ---
+test_type_check_migration() {
+  local d=$TD/type_mig out rc M="$R/rotator-models"
+  mkdir -p "$d"
+  sqlite3 "$d/old5.db" "CREATE TABLE models (
+    id INTEGER PRIMARY KEY, model_id TEXT NOT NULL UNIQUE,
+    model_type TEXT NOT NULL CHECK (model_type IN ('text','code','image','video','multimodal')),
+    priority INTEGER NOT NULL, exhausted INTEGER NOT NULL DEFAULT 0,
+    exhausted_at TEXT, expires_on TEXT);
+    INSERT INTO models(model_id,model_type,priority,exhausted,exhausted_at,expires_on) VALUES
+    ('t1','text',1,1,'2026-01-01 00:00:00','2028-12-31'),('c1','code',2,0,NULL,NULL);"
+  ROTATOR_DB=$d/old5.db "$M" add qwen-audio audio >/dev/null
+  ROTATOR_DB=$d/old5.db "$M" add qwen-tts text-to-speech >/dev/null
+  out=$(ROTATOR_DB=$d/old5.db "$M" list)
+  contains "$out" $'1\tt1\ttext\texhausted 2026-01-01 00:00:00\texpires 2028-12-31' 'type-mig: existing row, flag, expiry preserved'
+  contains "$out" $'3\tqwen-audio\taudio' 'type-mig: audio model added after migration'
+  contains "$out" $'4\tqwen-tts\ttext-to-speech' 'type-mig: text-to-speech model added after migration'
+  rc=0; sqlite3 "$d/old5.db" "INSERT INTO models(model_id,model_type,priority) VALUES ('bad','bogus',5);" 2>/dev/null || rc=$?
+  ok "$(( rc != 0 ))" 1 'type-mig: CHECK constraint still rejects invalid types'
+}
+test_type_check_migration
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 (( fail == 0 )) || exit 1

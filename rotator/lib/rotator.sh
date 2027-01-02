@@ -60,8 +60,16 @@ rot_load_config() { # [$1 = nokey] reads $ROTATOR_ENV (default rotator/rotator.e
 
 # --- database ----------------------------------------------------------
 
+ROT_TYPES=(text code image video multimodal audio decision embedding ocr roleplay text-to-speech translation)
+
+rot_types_list() { # prints comma-separated valid types
+  local out
+  out=$(printf '%s, ' "${ROT_TYPES[@]}")
+  printf '%s' "${out%, }"
+}
+
 rot_db_init() { # creates the schema if the DB file is missing; migrates older DBs
-  local has
+  local has ddl need_mig=0 t sql_types
   if [[ ! -f $ROTATOR_DB ]]; then
     mkdir -p -- "$(dirname -- "$ROTATOR_DB")"
     sqlite3 "$ROTATOR_DB" < "$ROT_HOME/schema.sql" >/dev/null \
@@ -72,18 +80,56 @@ rot_db_init() { # creates the schema if the DB file is missing; migrates older D
   # exhausted flags are untouched; ADD COLUMN leaves existing rows NULL.
   has=$(rot_sql "SELECT count(*) FROM pragma_table_info('models') WHERE name='expires_on';") \
     || rot_die "cannot read database $ROTATOR_DB"
-  [[ $has == 0 ]] || return 0
-  # A concurrent process may add the column first; re-check before failing.
-  rot_sql "ALTER TABLE models ADD COLUMN expires_on TEXT;" 2>/dev/null || {
-    has=$(rot_sql "SELECT count(*) FROM pragma_table_info('models') WHERE name='expires_on';")
-    [[ $has != 0 ]] || rot_die "cannot migrate database $ROTATOR_DB"
-  }
+  if [[ $has == 0 ]]; then
+    # A concurrent process may add the column first; re-check before failing.
+    rot_sql "ALTER TABLE models ADD COLUMN expires_on TEXT;" 2>/dev/null || {
+      has=$(rot_sql "SELECT count(*) FROM pragma_table_info('models') WHERE name='expires_on';")
+      [[ $has != 0 ]] || rot_die "cannot migrate database $ROTATOR_DB"
+    }
+  fi
+  # Migration: expand the model_type CHECK constraint if any ROT_TYPES entry is missing.
+  ddl=$(rot_sql "SELECT sql FROM sqlite_master WHERE type='table' AND name='models';") \
+    || rot_die "cannot read database $ROTATOR_DB"
+  if [[ $ddl == *CHECK* ]]; then
+    for t in "${ROT_TYPES[@]}"; do
+      [[ $ddl == *"'$t'"* ]] || { need_mig=1; break; }
+    done
+    if (( need_mig )); then
+      sql_types=$(printf "'%s'," "${ROT_TYPES[@]}")
+      sql_types=${sql_types%,}
+      sqlite3 -cmd '.timeout 5000' "$ROTATOR_DB" <<SQL >/dev/null 2>&1 || {
+BEGIN IMMEDIATE;
+CREATE TABLE models_new (
+  id           INTEGER PRIMARY KEY,
+  model_id     TEXT NOT NULL UNIQUE,
+  model_type   TEXT NOT NULL CHECK (model_type IN ($sql_types)),
+  priority     INTEGER NOT NULL,
+  exhausted    INTEGER NOT NULL DEFAULT 0,
+  exhausted_at TEXT,
+  expires_on   TEXT
+);
+INSERT INTO models_new(id,model_id,model_type,priority,exhausted,exhausted_at,expires_on)
+  SELECT id,model_id,model_type,priority,exhausted,exhausted_at,expires_on FROM models;
+DROP TABLE models;
+ALTER TABLE models_new RENAME TO models;
+CREATE INDEX IF NOT EXISTS idx_models_pick ON models(model_type, exhausted, priority);
+COMMIT;
+SQL
+        ddl=$(rot_sql "SELECT sql FROM sqlite_master WHERE type='table' AND name='models';")
+        for t in "${ROT_TYPES[@]}"; do
+          [[ $ddl == *"'$t'"* ]] || rot_die "cannot migrate database $ROTATOR_DB"
+        done
+      }
+    fi
+  fi
 }
 
 # --- validators --------------------------------------------------------
 
-rot_valid_type() { # $1 = type ; rc 0 only for the five known types
-  case ${1-} in text|code|image|video|multimodal) return 0;; *) return 1;; esac
+rot_valid_type() { # $1 = type ; rc 0 only for the known types
+  local t
+  for t in "${ROT_TYPES[@]}"; do [[ ${1-} == "$t" ]] && return 0; done
+  return 1
 }
 
 rot_valid_id() { # $1 = model id ; guards every SQL use of an id

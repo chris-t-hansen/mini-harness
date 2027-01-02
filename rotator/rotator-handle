@@ -41,7 +41,7 @@ handle_models() { # GET /v1/models, priority order (Requirement 6.5)
 }
 
 tmp=""
-VALID_TYPES='text, code, image, video, multimodal'
+VALID_TYPES=$(rot_types_list)
 
 # POST /v1/chat/completions. $1 = request body string.
 # Validate, then run the bounded rotation loop (design: "Rotation loop").

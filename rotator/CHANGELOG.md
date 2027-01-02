@@ -5,6 +5,11 @@ All notable changes to the `rotator` extension (Qwen Free Model Rotator) will be
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this extension uses `0.x.y` versioning during early beta.
 
+## [0.1.1] - 2027-01-01
+
+### Added
+- **Expanded model types:** Added `audio`, `decision`, `embedding`, `ocr`, `roleplay`, `text-to-speech`, and `translation` to the supported `model_type` values (`ROT_TYPES` in `lib/rotator.sh`, `schema.sql`, `rotator-models`, `rotator-handle`, and docs), with automatic in-place SQLite `CHECK` constraint migration in `rot_db_init` for existing databases.
+
 ## [0.1.0] - 2026-12-28
 
 Initial early-beta release of the standalone Qwen Free Model Rotator extension for `mini-harness`.

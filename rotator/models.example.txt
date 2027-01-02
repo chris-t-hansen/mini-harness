@@ -1,6 +1,6 @@
 # Model_List: one entry per line, highest priority first.
 # Format: model_id model_type [expiry_date]
-# Types: text, code, image, video, multimodal
+# Types: text, code, image, video, multimodal, audio, decision, embedding, ocr, roleplay, text-to-speech, translation
 # expiry_date (optional): YYYY-MM-DD, UTC. The model is used through the end
 # of that day and skipped afterwards. Importing a line without a date clears
 # any expiry stored for that model.

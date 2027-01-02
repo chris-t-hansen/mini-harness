@@ -20,7 +20,7 @@ usage: rotator-models <command>
                   date the existing expiry is left unchanged
   list            show models in priority order
   reset [ID]      clear the exhausted flag of one model, or of all
-types: text code image video multimodal
+types: text code image video multimodal audio decision embedding ocr roleplay text-to-speech translation
 EOF
 }
 
@@ -33,7 +33,7 @@ parse_line() {
   if [[ -z $P_ID || -z $P_TYPE ]]; then P_ERR='expected "model_id type [YYYY-MM-DD]"'; return 1; fi
   if [[ -n $extra ]]; then P_ERR='too many fields'; return 1; fi
   rot_valid_id "$P_ID" || { P_ERR="invalid model id '$P_ID'"; return 1; }
-  rot_valid_type "$P_TYPE" || { P_ERR="invalid type '$P_TYPE' (use text, code, image, video, multimodal)"; return 1; }
+  rot_valid_type "$P_TYPE" || { P_ERR="invalid type '$P_TYPE' (use $(rot_types_list))"; return 1; }
   [[ -z $P_EXP ]] || valid_date "$P_EXP" || { P_ERR="invalid expiry date '$P_EXP' (use a real YYYY-MM-DD date)"; return 1; }
 }
 
