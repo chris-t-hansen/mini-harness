@@ -5,6 +5,11 @@ All notable changes to the `rotator` extension (Qwen Free Model Rotator) will be
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this extension uses `0.x.y` versioning during early beta.
 
+## [0.1.2] - 2027-01-01
+
+### Added
+- **Image generation companion script (`extras/gen-image.sh`):** Standalone CLI helper for generating and editing images through `rotator-serve` (`model_type: image`), supporting `--photo-description`, `--output-file`, `--size`, `--negative-prompt`, `--seed`, `--count`, `--input-image`, `--extend`/`--no-extend`, `--watermark`/`--no-watermark`, TSV logging, and `--help` usage examples.
+
 ## [0.1.1] - 2027-01-01
 
 ### Added

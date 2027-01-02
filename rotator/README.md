@@ -196,7 +196,19 @@ Variables exported in your shell override the file.
 | `models.example.txt` | Example model list |
 | `rotator.example.db` | Ready-made database to copy to `rotator.db` |
 | `rotator.env.example` | Settings template |
+| `extras/gen-image.sh` | Standalone CLI helper for generating/editing images via `rotator-serve` (`model_type: image`) |
 | `tests/` | Offline test suite and a mock Qwen server |
+
+## Extras
+
+`rotator/extras/gen-image.sh` is a standalone companion script for generating
+or editing images through `rotator-serve` (using `model_type: "image"`). Run it
+from wherever you want output images and `images.tsv` saved:
+
+```bash
+/path/to/mini-harness/rotator/extras/gen-image.sh --help
+/path/to/mini-harness/rotator/extras/gen-image.sh -d "A cartoon of diverse people high-fiving" -o high-five.png
+```
 
 ## Tests
 
