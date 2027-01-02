@@ -117,6 +117,38 @@ qwen3-vl-plus         multimodal
 The importer never deletes models. To remove one:
 `sqlite3 rotator/rotator.db "DELETE FROM models WHERE model_id='...'"`.
 
+## Database schema (`rotator/rotator.db`)
+
+Defined in `rotator/schema.sql` (SQLite, WAL mode):
+
+```sql
+PRAGMA journal_mode=WAL;
+CREATE TABLE IF NOT EXISTS models (
+  id           INTEGER PRIMARY KEY,
+  model_id     TEXT NOT NULL UNIQUE,
+  model_type   TEXT NOT NULL CHECK (model_type IN
+                 ('text','code','image','video','multimodal','audio',
+                  'decision','embedding','ocr','roleplay','text-to-speech','translation')),
+  priority     INTEGER NOT NULL,
+  exhausted    INTEGER NOT NULL DEFAULT 0,
+  exhausted_at TEXT,
+  expires_on   TEXT          -- YYYY-MM-DD (UTC) or NULL = never expires
+);
+CREATE INDEX IF NOT EXISTS idx_models_pick ON models(model_type, exhausted, priority);
+```
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | `INTEGER PRIMARY KEY` | Auto-increment row id (tie-breaker after `priority`) |
+| `model_id` | `TEXT NOT NULL UNIQUE` | Upstream model identifier sent in `POST /v1/chat/completions` |
+| `model_type` | `TEXT NOT NULL` | Routing bucket; constrained by `CHECK` to the 12 supported types |
+| `priority` | `INTEGER NOT NULL` | Selection order within a `model_type` (lower number is picked first) |
+| `exhausted` | `INTEGER NOT NULL` | `0` = usable, `1` = permanently skipped after a `4xx` quota error until `rotator-models reset` |
+| `exhausted_at` | `TEXT` | UTC timestamp (`datetime('now')`) when `exhausted` was set to `1`, or `NULL` |
+| `expires_on` | `TEXT` | Optional UTC date (`YYYY-MM-DD`). Usable through the end of that day; skipped afterwards without modifying `exhausted` |
+
+Existing databases with an older schema (missing `expires_on` or an older `CHECK` constraint) are migrated automatically in place by `rot_db_init` on first use.
+
 ## Settings (`rotator/rotator.env`)
 
 | Variable | Default | Meaning |
