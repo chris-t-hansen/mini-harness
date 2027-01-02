@@ -299,3 +299,22 @@ High-ROI follow-up ideas focused on the project's two core goals:
 **DoD:**
 - Standalone repo preserves `rotator/` git history and passes `bash tests/rotator_tests.sh` cleanly on its own.
 - `mini-harness` passes `scripts/unit_tests.sh` and `scripts/e2e_tests.sh` with `rotator/` removed and links to the new repo in `README.md`.
+
+---
+
+## 17. Preferred model override (`-m / --model`) in `rotator-handle` and `rotator/extras/`
+
+**Why:** Today `rot_rewrite` and `handle_embeddings` unconditionally overwrite the incoming `.model` field with the top-priority eligible model for that `model_type`. That works great for hands-off rotation, but occasionally a user wants to target a specific model first (e.g., `qwen-image-3.0-pro` or `glm-5.4`) without manually editing priorities in `rotator.db`, while still falling back to the priority queue if that preferred model hits quota.
+
+**Proposed design:**
+- In `rotator-handle` (`handle_chat` and `handle_embeddings`), inspect `.model` before entering the rotation loop: if it is present, not `"auto"`, passes `rot_valid_id`, and exists in `rotator.db` with `exhausted=0` and non-expired `expires_on`, try it on attempt 0.
+- If the preferred model hits quota (`rot_is_quota`), mark it exhausted as usual and continue the loop with normal `rot_select "$type"` priority order.
+- If the preferred model is already exhausted, expired, or unknown, either fall back cleanly to `rot_select "$type"` (with a `rot_log` note) or return `400` if strict mode is requested.
+- Add `-m / --model ID` (default `"auto"`) to all 7 scripts in `rotator/extras/`.
+
+**Files:** `rotator/rotator-handle`, `rotator/extras/*.sh`, `rotator/tests/rotator_tests.sh`, `rotator/README.md`, `rotator/extras/README.md`.
+
+**DoD:**
+- Sending `"model": "c2"` when `c1` has higher priority routes to `c2` first; if `c2` hits quota, it marks `c2` exhausted and falls back to `c1`.
+- Sending `"model": "auto"` (or omitting `"model"`) preserves existing priority-only behavior unchanged.
+- All `rotator/extras/*.sh` scripts accept `-m / --model` and document it in `--help`.
