@@ -207,3 +207,77 @@ High-ROI follow-up ideas focused on the project's two core goals:
 - `/name` with no argument prints the current title; `/name` after `/new` shows `untitled` until set.
 - Titles are escaped and truncated exactly like `session_new` (44 chars, `sql_str()` quoting) — a title containing `'`, `"`, or SQL metacharacters cannot break the query.
 - `--title "my session"` on a one-shot invocation names the new session explicitly, overriding the first-word default.
+
+---
+
+## 12. Trim the main `mini-harness` entrypoint by splitting usage/flag parsing into a lib
+
+**Why:** The entrypoint is 404 lines, well over the ~200–250 line educational budget, while every `lib/` file stays at 55–227 lines. The usage/`--help` text plus the flag-parsing switch make up most of the excess. Since the stated goal is that each file teach one readable concept, the most important file is currently the least approachable.
+
+**Proposed design:**
+- Extract the usage/`--help` text into a new `lib/usage.sh` and the flag parsing into `lib/cli.sh` (or combine both in `lib/cli.sh`): a `parse_flags "$@"` function that sets the relevant globals (`SESSION_ID`, `PROFILE`, sampling knobs, `YOLO`, `DIFF`, …) and returns the remaining positional args.
+- Keep `mini-harness` as a thin main: source libs, call `parse_flags`, dispatch to REPL or one-shot, exit — should land under ~250 lines.
+- Add the new lib(s) to the build plan in AGENTS.md so the documented layout stays truthful.
+
+**Files:** `lib/cli.sh` (or `lib/usage.sh`), `mini-harness`, `AGENTS.md`, `scripts/unit_tests.sh`, `README.md`.
+
+**DoD:**
+- Every flag currently documented in `--help` still works identically after the split; unit tests invoke `parse_flags` directly and cover each flag.
+- Usage/help output is byte-identical to today.
+- `mini-harness` main script ends up under ~250 lines; every lib stays within the 200–250 line educational budget.
+
+---
+
+## 13. Add teach-the-concept headers to every lib file
+
+**Why:** Educational clarity is the project's north star, but a new reader browsing `lib/` has to read each file to learn what it teaches. A one-line preamble per file makes the curriculum visible at a glance and lets readers pick files by concept.
+
+**Proposed design:**
+- Add a `# teaches: ...` one-liner as the second line of each lib file (right after the name header, before the first source/function), naming one or two concrete concepts. Examples: `lib/transport.sh` → `# teaches: OpenAI-compatible HTTP via curl, error statuses, 429/5xx backoff`; `lib/tools.sh` → `# teaches: a tool-approval gate, arg validation, and the tool-protocol JSON shape`; `lib/tuning.sh` → `# teaches: sampling knobs and how they map to API params`.
+- Keep it to a single line, ~100 chars max — a signpost, not documentation.
+- Later, README.md and AGENTS.md can index libs by their teaches lines to form a curriculum table of contents.
+
+**Files:** all `lib/*.sh` files; optionally `README.md` + `AGENTS.md` (index).
+
+**DoD:**
+- Every file in `lib/` starts with a name header followed by a `# teaches: ...` one-liner.
+- Each teaches line holds to one line and names concretely teachable concepts rather than just the file's function names.
+
+---
+
+## 14. Ship the missing `skills/test-first.md` file
+
+**Why:** The skills index lists `test-first` (`write tests for a new feature, before or alongside the code`), and the system prompt advertises it on every turn — but no `skills/test-first.md` file exists. The `use_skill` call would return the skills index (the "unknown name" fallback) instead of the actual skill body.
+
+**Proposed design:**
+- Write `skills/test-first.md` following the established format: an HTML comment header (`name: test-first`, `trigger: write tests for a new feature, before or alongside the code`) followed by a ~40–50 line imperative checklist body.
+- Body should cover: red-green-refactor cycle, test-the-interface-not-the-implementation, keep tests minimal, run them before showing code, typical bash-testing patterns (`assert_equals`, `assert_contains`, `tests/*.sh` convention), and pitfalls (mocking vs. real tools, approval-gated tests in a harness context).
+- Keep it under 60 lines, checklist-style, consistent with the other 6 shipped skills.
+
+**Files:** `skills/test-first.md`.
+
+**DoD:**
+- `/use test-first` loads the skill body and injects it as the next user message.
+- The mock e2e test confirms `use_skill` returns the body (not the index fallback).
+
+---
+
+## 15. Send the system prompt only once per session (or on `/use` / `/prompt` changes)
+
+**Why:** Today `messages_payload()` rebuilds and prepends the full system prompt (~3,111 chars / ~888 tokens) on every API call — even when the persona, skills index, and tool protocol are unchanged. In our 55-turn session, that cost ~48,840 tokens on the system prompt alone. Storing the system prompt as a DB `role:"system"` row only when it changes would save ~95% of those tokens without breaking mid-session edits, because `/prompt` and `/use`/`use_skill` are explicit trigger points that can update the stored row.
+
+**Proposed design:**
+- On session start, store `system_prompt()` in `messages` as a `role:"system"` row (id=0 or first row).
+- `messages_payload()` reads the system row from the context array instead of computing it live — only appends a live system prompt when the stored row is absent or stale.
+- On `/prompt` edit: update the existing system message's `content` in-place; set a dirty flag so the next turn picks it up.
+- On `use_skill`: the skill body is injected as a `[skill: name]` user message exactly as today — no system-prompt change needed (skill instructions are per-turn, not permanent).
+- On `/profile` switch: currently the system prompt includes `"Current provider profile: $PROFILE | model: $MODEL."` as a footer. This must also update when the profile changes — either rebuild the system row, or move the profile/model hint into a separate first-user-turn message so the system row stays neutral.
+- The current turn's `request_json` still gets the full messages array assembled by `messages_payload()`; the difference is that the system row comes from the DB rather than being rebuilt from scratch.
+
+**Files:** `lib/prompt.sh` (`system_prompt` called only on change, not per-turn), `lib/db.sh` (system-row update), `lib/repl_cmds.sh` (hooks for `/prompt` and `/profile`), `mini-harness` (session init), `scripts/unit_tests.sh`.
+
+**DoD:**
+- A fresh session sends exactly one system message, then zero additional system-prompt tokens on subsequent turns (outside of explicit triggers).
+- `/prompt` editing updates the stored system row; the next turn's outbound payload reflects the edit.
+- `/profile` switch updates the provider footer in the system row.
+- `use_skill` still works as today (skill body arrives as a `[skill: ...]` user message, no system-row change).
